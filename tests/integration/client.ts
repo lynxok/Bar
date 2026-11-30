@@ -58,7 +58,9 @@ ok((await db.outbox.count()) === 1, 'cambio sin red queda en outbox');
 (globalThis as any).fetch = realFetch;
 await sync.runFullSync(['salonTables']);
 ok((await db.outbox.count()) === 0, 'al volver la red se envía solo');
-const t1 = await (await realFetch('http://127.0.0.1:3001/api/public/table/T-1')).json();
+const qrKey = (await db.salonTables.get('T-1'))?.qrKey;
+ok(typeof qrKey === 'string' && qrKey.length >= 16, 'la mesa creada en el host trae clave de QR');
+const t1 = await (await realFetch(`http://127.0.0.1:3001/api/public/table/T-1?k=${qrKey}`)).json();
 ok(t1.table.status === 'consuming', 'el host recibió el cambio hecho offline');
 
 console.log('Protección de cambios pendientes');

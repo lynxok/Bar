@@ -3,6 +3,7 @@ import { DownloadCloud, FolderOpen, History, RefreshCw, Save, Upload } from 'luc
 import {
   createBackup, exportBackup, listBackups, openBackupFolder,
   restoreFromFile, restoreFromStoredBackup, type BackupInfo,
+  getBackupMirror, chooseBackupMirror, clearBackupMirror, type BackupMirrorState,
 } from '../lib/backup';
 import { useToast } from './ui/Toast';
 import { LoggerService } from '../lib/LoggerService';
@@ -18,7 +19,11 @@ export function BackupPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
 
-  const refresh = () => listBackups().then(setBackups).catch(() => setBackups([]));
+  const [mirror, setMirror] = useState<BackupMirrorState | null>(null);
+  const refresh = () => {
+    getBackupMirror()?.then(setMirror).catch(() => setMirror(null));
+    return listBackups().then(setBackups).catch(() => setBackups([]));
+  };
   useEffect(() => { refresh(); }, []);
 
   const run = async (label: string, fn: () => Promise<string | null | void>) => {
@@ -59,7 +64,7 @@ export function BackupPanel() {
           <h3 className="font-black text-slate-900 dark:text-white flex items-center gap-2"><History className="w-5 h-5 text-brand dark:text-emerald-400" /> Copias de seguridad</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
             Se hace una copia automática por día y se guardan las últimas 30 en esta PC.
-            Exportá una copia a un pendrive o a OneDrive cada tanto: si la PC se rompe, es lo único que salva los datos.
+            Configurá una carpeta espejo (pendrive, OneDrive o disco externo): si la PC se rompe, es lo único que salva los datos.
           </p>
         </div>
         <button onClick={() => openBackupFolder()} className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15">
@@ -80,6 +85,34 @@ export function BackupPanel() {
           className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-dark-muted border-2 border-rose-200 dark:border-rose-900/40 text-rose-700 dark:text-rose-400 rounded-xl font-bold text-sm hover:bg-rose-50 dark:hover:bg-rose-950/20 disabled:opacity-50">
           {busy === 'import' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Restaurar desde archivo…
         </button>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center gap-3 justify-between">
+        <div className="text-xs">
+          <div className="font-bold text-slate-800 dark:text-white">Duplicar cada copia en otra carpeta</div>
+          {mirror?.dir ? (
+            <div className="text-slate-500 dark:text-slate-400 mt-1">
+              <span className="font-mono break-all">{mirror.dir}</span>
+              {mirror.lastError
+                ? <span className="block text-rose-600 font-bold mt-1">Última copia espejo falló: {mirror.lastError}</span>
+                : mirror.lastOkAt && <span className="block text-emerald-700 dark:text-emerald-400 font-bold mt-1">Última copia espejo: {fmtDate(mirror.lastOkAt)}</span>}
+            </div>
+          ) : (
+            <div className="text-amber-700 dark:text-amber-400 font-bold mt-1">Sin carpeta espejo: si se rompe esta PC, se pierden las copias. Elegí un pendrive, OneDrive o disco externo.</div>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <button disabled={!!busy} onClick={() => run('mirror', async () => { const m = await chooseBackupMirror(); setMirror(m); return m?.dir ? `Las copias se duplican en ${m.dir}` : null; })}
+            className="px-3 py-2 text-xs font-bold text-white bg-brand hover:bg-brand-hover rounded-xl disabled:opacity-50">
+            {mirror?.dir ? 'Cambiar carpeta' : 'Elegir carpeta'}
+          </button>
+          {mirror?.dir && (
+            <button disabled={!!busy} onClick={() => run('mirror-off', async () => { setMirror(await clearBackupMirror()); return 'Copia espejo desactivada.'; })}
+              className="px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/10 rounded-xl">
+              Quitar
+            </button>
+          )}
+        </div>
       </div>
 
       {message && (

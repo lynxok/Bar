@@ -30,6 +30,7 @@ import {
 import { cn } from '../lib/utils';
 import { Html5Qrcode } from 'html5-qrcode';
 import { MugFillModal } from '../components/mugs/MugFillModal';
+import { useDiscountLimit } from '../lib/useDiscountLimit';
 
 export function WaiterMobile() {
   const { 
@@ -67,6 +68,7 @@ export function WaiterMobile() {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'qr'>('cash');
   const [dniInput, setDniInput] = useState('');
   const [discountInput, setDiscountInput] = useState('0');
+  const maxDiscount = useDiscountLimit();
   const [tipInput, setTipInput] = useState('');
   const [mpEnabled, setMpEnabled] = useState(false);
   const [showMpQr, setShowMpQr] = useState(false);
@@ -872,11 +874,12 @@ export function WaiterMobile() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-400 uppercase block">Descuento (%)</label>
+                  <label className="text-xs font-semibold text-slate-400 uppercase block">Descuento (%){maxDiscount < 100 ? ` · máx. ${maxDiscount}%` : ''}</label>
                   <input 
                     type="number" 
                     min="0" 
-                    max="100"
+                    max={maxDiscount}
+                    disabled={maxDiscount === 0}
                     placeholder="Descuento..."
                     value={discountInput}
                     onChange={(e) => setDiscountInput(e.target.value)}

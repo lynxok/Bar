@@ -2,7 +2,7 @@ import { createContext, useContext, ReactNode, useEffect, useLayoutEffect, useSt
 import { summarizeShift } from '../lib/payments';
 import { createTrackedStore, useTrackedStore, type TrackedStore } from './trackedStore';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, isHost, Product, TableState as Table, LoyaltyConfig, LoyaltyTransaction, Shift, ClientOrder, BillingDraft } from '../db/database';
+import { db, isHost, newTableQrKey, Product, TableState as Table, LoyaltyConfig, LoyaltyTransaction, Shift, ClientOrder, BillingDraft } from '../db/database';
 import { getIpc } from '../lib/ipc';
 import { getStoredUser } from '../lib/auth';
 import { LoggerService } from '../lib/LoggerService';
@@ -163,6 +163,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const defaultPlan = await db.floorPlans.filter(fp => fp.isDefault === 1).first();
         await db.salonTables.bulkPut(defaultPlan ? defaultPlan.tables : defaultTables);
       }
+      // Mesas de versiones anteriores: generar la clave del QR (hay que reimprimir esos QR)
+      await db.salonTables.filter(t => !t.qrKey).modify(t => { t.qrKey = newTableQrKey(); });
 
       const rewardCount = await db.rewards.count();
       if (rewardCount === 0) {
@@ -562,6 +564,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       capacity: t.capacity ?? 4,
       waiterName: t.waiterName,
       label: t.label,
+      qrKey: t.qrKey,
     }));
     await db.transaction('rw', db.salonTables, async () => {
       await db.salonTables.clear();

@@ -15,4 +15,5 @@ export async function getShareableBaseUrl(): Promise<{ url: string; source: 'ngr
   return { url: window.location.origin, source: 'none' };
 }
 
-export const clientTableUrl = (base: string, tableId: string) => `${base}/#/cliente/${encodeURIComponent(tableId)}`;
+export const clientTableUrl = (base: string, tableId: string, qrKey?: string) =>
+  `${base}/#/cliente/${encodeURIComponent(tableId)}${qrKey ? `?k=${encodeURIComponent(qrKey)}` : ''}`;

@@ -3,6 +3,7 @@ import { db, type Product } from '../db/database';
 import { getStoredUser } from '../lib/auth';
 import { LoggerService } from '../lib/LoggerService';
 import { computeTotals } from '../lib/pricing';
+import { assertDiscountAllowed } from '../lib/discounts';
 import { activeMultiplier, crossedMilestones, fillPoints, getMugProgram, isFillItem, type MugFillLine } from '../lib/mugs';
 
 export interface OrderItem {
@@ -91,6 +92,13 @@ const normalizeCloseOptions = (options?: string | CloseOrderOptions): Normalized
     tip: Math.max(0, roundMoney(tip)),
     paymentRef: o.paymentRef || undefined,
   };
+};
+
+/** Rechaza el cobro si el descuento supera el tope del rol del usuario logueado. */
+const checkDiscountLimit = async (discountPct: number) => {
+  if (!(discountPct > 0)) return;
+  const config = await db.loyaltyConfig.get('global');
+  assertDiscountAllowed(discountPct, getStoredUser()?.role, (config as any)?.staffDiscountLimits);
 };
 
 const requireActiveShift = async () => {
@@ -254,6 +262,7 @@ const tableLabel = (tableId: string) => tableId.replace('T-', '');
 
 export const closeOrder = async (tableId: string, paymentMethod: string, options?: string | CloseOrderOptions) => {
   const opts = normalizeCloseOptions(options);
+  await checkDiscountLimit(opts.discountPct);
   await requireActiveShift();
   let result: { total: number; discountAmount: number } | null = null;
   await db.transaction('rw', SALE_TABLES(), async () => {
@@ -282,14 +291,16 @@ export const closeOrder = async (tableId: string, paymentMethod: string, options
 export const closeOrderSplit = async (tableId: string, parts: SplitPart[], options?: { discountPct?: number }) => {
   if (!Array.isArray(parts) || parts.length < 2) throw new Error('Para dividir la cuenta hacen falta al menos 2 partes.');
   if (parts.some(p => !p.paymentMethod)) throw new Error('Cada parte necesita un medio de pago.');
-  await requireActiveShift();
   const discountPct = Math.min(100, Math.max(0, Number(options?.discountPct) || 0));
+  await checkDiscountLimit(discountPct);
+  await requireActiveShift();
   const byItems = parts.every(p => Array.isArray(p.items) && p.items.length > 0);
   if (!byItems && parts.some(p => p.items && p.items.length)) {
     throw new Error('O todas las partes eligen ítems, o se divide en partes iguales.');
   }
   const group = `S-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const totals: number[] = [];
+  const discounts: number[] = [];
 
   await db.transaction('rw', SALE_TABLES(), async () => {
     const table = await db.salonTables.get(tableId);
@@ -335,6 +346,7 @@ export const closeOrderSplit = async (tableId: string, parts: SplitPart[], optio
         extra: { splitGroup: group, splitIndex: i + 1, splitCount: parts.length, splitMode: byItems ? 'items' : 'equal' },
       });
       totals.push(r.total);
+      discounts.push(r.discountAmount);
     }
 
     for (const item of order) await deductStockForItem(item);
@@ -342,8 +354,9 @@ export const closeOrderSplit = async (tableId: string, parts: SplitPart[], optio
   });
 
   if (discountPct > 0) {
-    const sum = totals.reduce((a, b) => a + b, 0);
-    await auditDiscount(`Mesa ${tableLabel(tableId)} (dividida en ${parts.length})`, normalizeCloseOptions({ discountPct }), 0, sum);
+    const sum = roundMoney(totals.reduce((a, b) => a + b, 0));
+    const discountSum = roundMoney(discounts.reduce((a, b) => a + b, 0));
+    await auditDiscount(`Mesa ${tableLabel(tableId)} (dividida en ${parts.length})`, normalizeCloseOptions({ discountPct }), discountSum, sum);
   }
   return { group, totals };
 };
@@ -351,6 +364,7 @@ export const closeOrderSplit = async (tableId: string, parts: SplitPart[], optio
 export const closePOSOrder = async (items: OrderItem[], total: number, paymentMethod: string, options?: string | CloseOrderOptions) => {
   if (items.length === 0) return;
   const opts = normalizeCloseOptions(options);
+  await checkDiscountLimit(opts.discountPct);
   await requireActiveShift();
   let result: { total: number; discountAmount: number } | null = null;
   await db.transaction('rw', SALE_TABLES(), async () => {

@@ -1,5 +1,5 @@
 import { db, isHost, SYNCED_TABLES, flushOutbox, getPendingKeys } from '../db/database';
-import { apiFetch, getAllowedTables, getPublicTableId, getToken, isPublicClientRoute } from '../lib/auth';
+import { apiFetch, getAllowedTables, getPublicTableId, getPublicTableKey, getToken, isPublicClientRoute } from '../lib/auth';
 
 /*
  * Sincronización de celulares/tablets con la PC principal:
@@ -87,7 +87,7 @@ async function syncPublic() {
   if (!tableId) return;
   const [menu, tableInfo] = await Promise.all([
     apiFetch<any[]>('/api/public/menu'),
-    apiFetch<{ table: any; clientOrders: any[] }>(`/api/public/table/${encodeURIComponent(tableId)}`),
+    apiFetch<{ table: any; clientOrders: any[] }>(`/api/public/table/${encodeURIComponent(tableId)}?k=${encodeURIComponent(getPublicTableKey())}`),
   ]);
   await applyServerData('products', menu, [], () => true);
   await applyServerData('salonTables', [tableInfo.table], [], () => true);

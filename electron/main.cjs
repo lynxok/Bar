@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const {
   hashPassword, verifyPassword, safeEqualPlain, canAccess, readableTables,
   normalizeRole, publicUser, createSessionStore, createRateLimiter,
+  validateWrite, validateUserWrite,
 } = require('./auth.cjs');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
@@ -35,6 +36,27 @@ const publicLimiter = createRateLimiter(20, 60 * 1000);
 const expressApp = express();
 expressApp.disable('x-powered-by');
 expressApp.use(express.json({ limit: '1mb' }));
+// Cabeceras de seguridad: sin scripts de terceros, sin incrustar la app en otros sitios.
+// 'unsafe-inline' en scripts se mantiene por las ventanas de impresión (QR, tickets) que usan window.onload.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https:",
+  "media-src 'self' blob: mediastream:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+expressApp.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 
 // Servir archivos estáticos en producción
 const distPath = path.join(__dirname, '../dist');
@@ -158,6 +180,13 @@ expressApp.get('/api/sync-info', requireAuth, (req, res) => {
 });
 
 // ---------- Rutas públicas para la carta QR (sin login) ----------
+// Clave del QR de la mesa: sin ella no se ve la mesa ni se puede pedir (evita pedir a mesas ajenas).
+function validTableKey(table, key) {
+  if (!table || typeof table.qrKey !== 'string' || !table.qrKey || typeof key !== 'string' || !key) return false;
+  return safeEqualPlain(key, table.qrKey);
+}
+const QR_KEY_ERROR = 'QR de mesa inválido o vencido. Pedile al mozo el QR actualizado.';
+
 expressApp.get('/api/public/menu', async (req, res) => {
   try {
     const products = await rendererQuery({ table: 'products', method: 'GET' });
@@ -175,6 +204,7 @@ expressApp.get('/api/public/table/:id', async (req, res) => {
   try {
     const table = await rendererQuery({ table: 'salonTables', id: req.params.id, method: 'GET' });
     if (!table) return res.status(404).json({ error: 'Mesa no encontrada' });
+    if (!validTableKey(table, String(req.query.k || ''))) return res.status(403).json({ error: QR_KEY_ERROR });
     const clientOrders = await rendererQuery({
       table: 'clientOrders', method: 'GET', query: { where: 'tableId', equals: table.id },
     });
@@ -193,17 +223,19 @@ expressApp.get('/api/public/table/:id', async (req, res) => {
 });
 
 expressApp.post('/api/public/client-orders', async (req, res) => {
-  if (!publicLimiter(clientIp(req))) {
+  const { tableId, customerId, items, k } = req.body || {};
+  // Por IP y mesa: detrás de ngrok todos los comensales llegan con la misma IP local
+  if (!publicLimiter(`${clientIp(req)}|${String(tableId).slice(0, 64)}`)) {
     return res.status(429).json({ error: 'Demasiados pedidos seguidos. Esperá un momento.' });
   }
   try {
-    const { tableId, customerId, items } = req.body || {};
     if (typeof tableId !== 'string' || tableId.length > 64) return res.status(400).json({ error: 'Mesa inválida' });
     if (typeof customerId !== 'string' || !customerId || customerId.length > 64) return res.status(400).json({ error: 'Comensal inválido' });
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) return res.status(400).json({ error: 'Pedido vacío o demasiado grande' });
 
     const table = await rendererQuery({ table: 'salonTables', id: tableId, method: 'GET' });
     if (!table) return res.status(404).json({ error: 'Mesa no encontrada' });
+    if (!validTableKey(table, typeof k === 'string' ? k : '')) return res.status(403).json({ error: QR_KEY_ERROR });
 
     // Los precios se toman siempre del catálogo, nunca del cliente
     const products = (await rendererQuery({ table: 'products', method: 'GET' })) || [];
@@ -288,12 +320,27 @@ expressApp.all('/api/db/:table/:id?', requireAuth, async (req, res) => {
   }
 
   let body = req.body;
+  try {
+    // Reglas de contenido: qué campos puede tocar cada rol (stock solo baja, descuento con tope, etc.)
+    const needsCurrent = id !== undefined && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')
+      && ['products', 'customers', 'mugs', 'users'].includes(table);
+    const current = needsCurrent ? await rendererQuery({ table, id, method: 'GET' }) : undefined;
+    if (table === 'users') {
+      const err = validateUserWrite({ actorRole: role, method, target: current, newRole: body && body.role });
+      if (err) return res.status(403).json({ error: err });
+    } else {
+      const loyaltyConfig = table === 'orders' && method === 'POST'
+        ? await rendererQuery({ table: 'loyaltyConfig', id: 'global', method: 'GET' })
+        : undefined;
+      const err = validateWrite({ role, table, method, body, current, loyaltyConfig });
+      if (err) return res.status(403).json({ error: err });
+    }
+  } catch (e) { return sendError(res, e); }
+
   if (table === 'users' && (method === 'POST' || method === 'PUT')) {
     body = { ...(body || {}) };
     delete body.passwordHash;
-    if (normalizeRole(body.role) === 'superadmin' && normalizeRole(role) !== 'superadmin' && String(body.role || '').toLowerCase() === 'superadmin') {
-      return res.status(403).json({ error: 'Solo un Superadmin puede asignar ese rol' });
-    }
+    if (typeof body.role === 'string') body.role = body.role.trim();
     if (typeof body.pin === 'string' && body.pin.length > 0) {
       body.passwordHash = hashPassword(body.pin);
       body.pin = '';
@@ -448,6 +495,24 @@ function createWindow() {
       sandbox: true
     },
     icon: path.join(__dirname, '../public/icon.png')
+  });
+
+  // Ventanas nuevas: solo las de impresión (about:blank). Links externos -> navegador del sistema.
+  const appOrigin = app.isPackaged ? `http://localhost:${SERVER_PORT}` : 'http://localhost:3000';
+  const openOutside = (url) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+  };
+  if (typeof win.webContents.setWindowOpenHandler === 'function') win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!url || url === 'about:blank') {
+      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } } };
+    }
+    openOutside(url);
+    return { action: 'deny' };
+  });
+  if (typeof win.webContents.on === 'function') win.webContents.on('will-navigate', (event, url) => {
+    if (url.startsWith(appOrigin)) return;
+    event.preventDefault();
+    openOutside(url);
   });
 
   // En producción, cargamos el servidor local Express. En desarrollo, usamos Vite (puerto 3000)
@@ -807,7 +872,7 @@ async function generatePDF(templateData, savePath) {
     pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 
     pdfWindow.webContents.on('did-finish-load', () => {
-      pdfWindow.webContents.printToPDF({ marginsType: 1, printBackground: true, pageSize: 'A4' }).then(data => {
+      pdfWindow.webContents.printToPDF({ margins: { top: 0, bottom: 0, left: 0, right: 0 }, printBackground: true, pageSize: 'A4' }).then(data => {
         fs.writeFileSync(savePath, data);
         pdfWindow.close();
         resolve(savePath);
@@ -1125,6 +1190,61 @@ function readBackupFile(filePath) {
   return filePath.endsWith('.gz') ? zlib.gunzipSync(raw).toString('utf8') : raw.toString('utf8');
 }
 
+// Carpeta espejo (pendrive, OneDrive, disco externo): cada copia se duplica ahí.
+// Si la PC principal se rompe, las copias de userData se pierden con ella.
+const MIRROR_FILE = path.join(userDataPath, 'backup-mirror.json');
+let mirrorState = { dir: null, lastOkAt: null, lastError: null };
+try { mirrorState = { ...mirrorState, ...JSON.parse(fs.readFileSync(MIRROR_FILE, 'utf8')) }; } catch { /* sin espejo */ }
+const saveMirrorState = () => { try { fs.writeFileSync(MIRROR_FILE, JSON.stringify(mirrorState)); } catch (e) { console.error('No se pudo guardar la carpeta espejo', e); } };
+
+function mirrorBackup(file) {
+  if (!mirrorState.dir) return null;
+  try {
+    if (!fs.existsSync(mirrorState.dir)) throw new Error('La carpeta espejo no está disponible (¿pendrive o disco desconectado?)');
+    fs.copyFileSync(file, path.join(mirrorState.dir, path.basename(file)));
+    const autos = fs.readdirSync(mirrorState.dir).filter(f => /^lynx-backup-.*-auto\.json\.gz$/.test(f)).sort().reverse();
+    for (const old of autos.slice(BACKUP_KEEP)) {
+      try { fs.unlinkSync(path.join(mirrorState.dir, old)); } catch { /* ignorar */ }
+    }
+    mirrorState.lastOkAt = new Date().toISOString();
+    mirrorState.lastError = null;
+  } catch (e) {
+    mirrorState.lastError = String(e && e.message || e);
+    console.error('Copia espejo falló:', mirrorState.lastError);
+  }
+  saveMirrorState();
+  return mirrorState.lastError;
+}
+
+ipcMain.handle('backup-mirror-get', async (event) => {
+  assertMainWindow(event);
+  return mirrorState;
+});
+
+ipcMain.handle('backup-mirror-choose', async (event) => {
+  assertMainWindow(event);
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Carpeta para duplicar las copias (pendrive, OneDrive, disco externo)',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (canceled || !filePaths || !filePaths[0]) return mirrorState;
+  const dir = filePaths[0];
+  if (path.resolve(dir) === path.resolve(BACKUP_DIR)) throw new Error('Elegí una carpeta distinta a la de las copias locales.');
+  mirrorState = { dir, lastOkAt: null, lastError: null };
+  saveMirrorState();
+  // Primera sincronización: se copia la última copia existente
+  const latest = listBackups()[0];
+  if (latest) mirrorBackup(path.join(BACKUP_DIR, latest.name));
+  return mirrorState;
+});
+
+ipcMain.handle('backup-mirror-clear', async (event) => {
+  assertMainWindow(event);
+  mirrorState = { dir: null, lastOkAt: null, lastError: null };
+  saveMirrorState();
+  return mirrorState;
+});
+
 ipcMain.handle('backup-write', async (event, { json, kind } = {}) => {
   assertMainWindow(event);
   if (typeof json !== 'string') throw new Error('Copia inválida');
@@ -1136,7 +1256,8 @@ ipcMain.handle('backup-write', async (event, { json, kind } = {}) => {
   for (const old of autos.slice(BACKUP_KEEP)) {
     try { fs.unlinkSync(path.join(BACKUP_DIR, old.name)); } catch { /* ignorar */ }
   }
-  return { path: file };
+  const mirrorError = mirrorBackup(file);
+  return { path: file, mirrored: !!mirrorState.dir && !mirrorError, mirrorError };
 });
 
 ipcMain.handle('backup-list', async (event) => {

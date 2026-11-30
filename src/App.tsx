@@ -1,26 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { Layout } from './components/Layout';
-import { Dashboard } from './pages/Dashboard';
-import { TableMap } from './pages/TableMap';
-import { POS } from './pages/POS';
-import { Inventory } from './pages/Inventory';
-import { Finance } from './pages/Finance';
-import { CashClose } from './pages/CashClose';
-import { Analytics } from './pages/Analytics';
-import { Loyalty } from './pages/Loyalty';
-import { BillingDrafts } from './pages/BillingDrafts';
-import { Settings } from './pages/Settings';
-import { ClientSummary } from './pages/ClientSummary';
-import { MenuConfig } from './pages/MenuConfig';
-import { Security } from './pages/Security';
-import { Logs } from './pages/Logs';
-import Kitchen from './pages/Kitchen';
-import Help from './pages/Help';
-import Reservations from './pages/Reservations';
-import Mugs from './pages/Mugs';
 import { Login } from './pages/Login';
-import { WaiterMobile } from './pages/WaiterMobile';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { startSyncService, stopSyncService } from './services/syncService';
 import { runAutoBackupIfNeeded } from './lib/backup';
 import { startCloudSync, stopCloudSync } from './lib/cloud/cloudSync';
@@ -29,6 +9,30 @@ import {
   getStoredUser, verifySession, onUnauthorized, isPublicClientRoute,
   isSuperadminRole, isAdminRole, type SessionUser,
 } from './lib/auth';
+
+// Pantallas bajo demanda: la carta QR del comensal y el celular del mozo no descargan todo el panel
+const Layout = lazy(() => import('./components/Layout').then(m => ({ default: m.Layout })));
+const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
+const TableMap = lazy(() => import('./pages/TableMap').then(m => ({ default: m.TableMap })));
+const POS = lazy(() => import('./pages/POS').then(m => ({ default: m.POS })));
+const Inventory = lazy(() => import('./pages/Inventory').then(m => ({ default: m.Inventory })));
+const Finance = lazy(() => import('./pages/Finance').then(m => ({ default: m.Finance })));
+const CashClose = lazy(() => import('./pages/CashClose').then(m => ({ default: m.CashClose })));
+const Analytics = lazy(() => import('./pages/Analytics').then(m => ({ default: m.Analytics })));
+const Loyalty = lazy(() => import('./pages/Loyalty').then(m => ({ default: m.Loyalty })));
+const BillingDrafts = lazy(() => import('./pages/BillingDrafts').then(m => ({ default: m.BillingDrafts })));
+const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
+const ClientSummary = lazy(() => import('./pages/ClientSummary').then(m => ({ default: m.ClientSummary })));
+const MenuConfig = lazy(() => import('./pages/MenuConfig').then(m => ({ default: m.MenuConfig })));
+const Security = lazy(() => import('./pages/Security').then(m => ({ default: m.Security })));
+const Logs = lazy(() => import('./pages/Logs').then(m => ({ default: m.Logs })));
+const WaiterMobile = lazy(() => import('./pages/WaiterMobile').then(m => ({ default: m.WaiterMobile })));
+const Kitchen = lazy(() => import('./pages/Kitchen'));
+const Help = lazy(() => import('./pages/Help'));
+const Reservations = lazy(() => import('./pages/Reservations'));
+const Mugs = lazy(() => import('./pages/Mugs'));
+
+const ScreenLoader = () => <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />;
 
 export default function App() {
   const isClientRoute = isPublicClientRoute();
@@ -85,6 +89,7 @@ export default function App() {
   const isWaiter = currentUser?.role?.toLowerCase() === 'mozo';
 
   return (
+    <Suspense fallback={<ScreenLoader />}>
     <Routes>
       {isWaiter ? (
         <>
@@ -118,5 +123,6 @@ export default function App() {
       )}
       <Route path="cliente/:tableId" element={<ClientSummary />} />
     </Routes>
+    </Suspense>
   );
 }

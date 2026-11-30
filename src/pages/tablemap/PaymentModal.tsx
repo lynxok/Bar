@@ -25,6 +25,7 @@ const METHODS = [
 const MP = 'Mercado Pago';
 
 import { formatMoney } from '../../lib/format';
+import { useDiscountLimit } from '../../lib/useDiscountLimit';
 
 interface PartState { paymentMethod: string; customerDni: string; tip: string; qty: Record<string, number>; }
 const emptyPart = (): PartState => ({ paymentMethod: 'Efectivo', customerDni: '', tip: '', qty: {} });
@@ -42,6 +43,7 @@ export function PaymentModal({ tableId, items, onClose, onPaid }: Props) {
   const [method, setMethod] = useState('Efectivo');
   const [dni, setDni] = useState('');
   const [discount, setDiscount] = useState('');
+  const maxDiscount = useDiscountLimit();
   const [tip, setTip] = useState('');
   const [mpEnabled, setMpEnabled] = useState(false);
   const [showMpQr, setShowMpQr] = useState(false);
@@ -55,7 +57,7 @@ export function PaymentModal({ tableId, items, onClose, onPaid }: Props) {
 
   const subtotal = items.reduce((a, i) => a + i.price * i.qty, 0);
   const totals = computeTotals(subtotal, tax);
-  const discountPct = Math.min(100, Math.max(0, Number(discount) || 0));
+  const discountPct = Math.min(maxDiscount, Math.max(0, Number(discount) || 0));
   const discountAmount = round2(totals.total * discountPct / 100);
   const toPay = round2(totals.total - discountAmount);
   const tipValue = Math.max(0, Number(tip) || 0);
@@ -160,8 +162,8 @@ export function PaymentModal({ tableId, items, onClose, onPaid }: Props) {
 
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1">
-              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Descuento (%)</span>
-              <input type="number" min={0} max={100} value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Descuento (%){maxDiscount < 100 ? ` · máx. ${maxDiscount}%` : ''}</span>
+              <input type="number" min={0} max={maxDiscount} disabled={maxDiscount === 0} value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0"
                 className="w-full h-11 px-3 bg-slate-50 border-2 border-transparent rounded-xl font-bold focus:border-brand outline-none" />
             </label>
             {mode === 'single' && (

@@ -16,6 +16,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { DiscountLimitsCard } from '../components/security/DiscountLimitsCard';
 
 export function Security() {
   const { showToast, confirm } = useToast();
@@ -92,6 +93,8 @@ export function Security() {
           Vaciar Registros
         </button>
       </div>
+
+      <DiscountLimitsCard />
 
       {/* Navigation Tabs */}
       <div className="flex gap-1 p-1 bg-slate-100 rounded-2xl w-fit border border-slate-200 dark:bg-white/5 dark:border-white/10">

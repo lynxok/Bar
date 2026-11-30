@@ -3,7 +3,7 @@
 
 @font-face {
   font-family: 'Archivo';
-  src: url('./assets/fonts/Archivo-Variable.ttf') format('truetype-variations');
+  src: url('./assets/fonts/Archivo-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -11,7 +11,7 @@
 
 @font-face {
   font-family: 'Archivo';
-  src: url('./assets/fonts/Archivo-Italic-Variable.ttf') format('truetype-variations');
+  src: url('./assets/fonts/Archivo-Italic-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: italic;
   font-display: swap;

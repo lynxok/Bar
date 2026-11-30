@@ -92,6 +92,8 @@ describe('cuenta dividida', () => {
     await setup([{ id: 'a', productId: id, name: 'Pizza', price: 1000, qty: 2 }]);
     const r = await closeOrderSplit('T-5', [{ paymentMethod: 'Efectivo' }, { paymentMethod: 'Efectivo' }], { discountPct: 10 });
     expect(r.totals).toEqual([900, 900]);
+    const audit = (await db.auditLogs.toArray()).find(a => a.action === 'DISCOUNT');
+    expect(audit?.details).toMatch(/-\$200\.00/);
   });
 
   it('pide al menos 2 partes', async () => {

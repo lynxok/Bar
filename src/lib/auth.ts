@@ -38,6 +38,12 @@ export function getPublicTableId(): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+/** Clave del QR de la mesa (?k=...) en la URL del comensal. */
+export function getPublicTableKey(): string {
+  const m = (window.location.hash + window.location.search).match(/[?&]k=([^&#]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
 export function getToken(): string | null {
   return safeGet(TOKEN_KEY);
 }

@@ -46,6 +46,8 @@ describe('modal de recarga', () => {
     fireEvent.change(screen.getByPlaceholderText(/Código del vaso/), { target: { value: 'lynx-mug:abc234' } });
     fireEvent.click(screen.getByText('Buscar'));
     await screen.findByText('Hans');
+    // La config del programa llega por useLiveQuery: esperar a que el botón se habilite
+    await waitFor(() => expect((screen.getByText('Agregar recarga').closest('button') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByText('Agregar recarga'));
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(onAdd.mock.calls[0][0]).toMatchObject({ price: 6000, qty: 1, mugFill: { mugCode: 'ABC234', volumeMl: 1000 } });

@@ -91,6 +91,18 @@ export async function restoreFromFile() {
   return restoreBackupJson(json);
 }
 
+export interface BackupMirrorState { dir: string | null; lastOkAt: string | null; lastError: string | null }
+
+export function getBackupMirror() {
+  return getIpc()?.invoke<BackupMirrorState>('backup-mirror-get') ?? Promise.resolve(null);
+}
+export function chooseBackupMirror() {
+  return getIpc()?.invoke<BackupMirrorState>('backup-mirror-choose') ?? Promise.resolve(null);
+}
+export function clearBackupMirror() {
+  return getIpc()?.invoke<BackupMirrorState>('backup-mirror-clear') ?? Promise.resolve(null);
+}
+
 export function openBackupFolder() {
   return getIpc()?.invoke('backup-open-folder');
 }

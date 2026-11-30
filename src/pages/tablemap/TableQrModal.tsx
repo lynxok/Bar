@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { clientTableUrl, getShareableBaseUrl } from '../../lib/publicUrl';
+import { db, newTableQrKey } from '../../db/database';
+import { useToast } from '../../components/ui/Toast';
 
 interface Props {
   tableId: string;
@@ -13,12 +15,14 @@ export function TableQrModal({ tableId, onClose }: Props) {
   const [link, setLink] = useState('');
   const [source, setSource] = useState<string>('');
   const [qrUrl, setQrUrl] = useState('');
+  const [version, setVersion] = useState(0);
+  const { confirm } = useToast();
 
   useEffect(() => {
     let cancelled = false;
-    getShareableBaseUrl().then(({ url, source }) => {
+    Promise.all([getShareableBaseUrl(), db.salonTables.get(tableId)]).then(([{ url, source }, table]) => {
       if (cancelled) return;
-      const l = clientTableUrl(url, tableId);
+      const l = clientTableUrl(url, tableId, table?.qrKey);
       setLink(l);
       setSource(source);
       QRCode.toDataURL(l, { width: 300, margin: 2 })
@@ -26,7 +30,16 @@ export function TableQrModal({ tableId, onClose }: Props) {
         .catch(err => console.error(err));
     });
     return () => { cancelled = true; };
-  }, [tableId]);
+  }, [tableId, version]);
+
+  // Si un QR circula fuera del local (foto, captura), se invalida generando una clave nueva
+  const handleRotate = async () => {
+    const ok = await confirm({ title: 'Generar QR nuevo', message: `El QR impreso de la mesa ${tableId} va a dejar de funcionar. ¿Continuar?`, isDestructive: true });
+    if (!ok) return;
+    await db.salonTables.update(tableId, { qrKey: newTableQrKey() });
+    setQrUrl('');
+    setVersion(v => v + 1);
+  };
 
   const handleDownload = () => {
     const a = document.createElement('a');
@@ -105,6 +118,9 @@ export function TableQrModal({ tableId, onClose }: Props) {
             Imprimir
           </button>
         </div>
+        <button onClick={handleRotate} className="text-xs font-bold text-slate-500 hover:text-rose-600 underline underline-offset-2">
+          Generar QR nuevo (el impreso deja de funcionar)
+        </button>
       </div>
     </div>
   );

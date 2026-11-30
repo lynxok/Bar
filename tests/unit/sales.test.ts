@@ -142,3 +142,34 @@ describe('sincronización en el host', () => {
     expect(tombs).toEqual([expect.objectContaining({ table: 'products', key: id })]);
   });
 });
+
+describe('tope de descuento por rol', () => {
+  const asRole = (role: string) => localStorage.setItem('bar_user', JSON.stringify({ id: 3, name: 'Leo', role, permissions: [] }));
+
+  it('el mozo no puede pasar el tope por defecto (10%) y la mesa queda intacta', async () => {
+    asRole('Mozo');
+    await openShift();
+    const id = await db.products.add(product());
+    await tableWith([{ id: String(id), productId: id, name: 'Cerveza', price: 1000, qty: 1 }]);
+    await expect(closeOrder('T-1', 'Efectivo', { discountPct: 15 })).rejects.toThrow(/hasta 10%/);
+    expect(await db.orders.count()).toBe(0);
+    expect((await db.salonTables.get('T-1'))!.order).toHaveLength(1);
+  });
+
+  it('respeta el tope configurado por el admin', async () => {
+    asRole('Mozo');
+    await openShift();
+    await db.loyaltyConfig.put({ id: 'global', pointValue: 1, tierConfig: [], promotions: [], staffDiscountLimits: { mozo: 20 } } as any);
+    const id = await db.products.add(product());
+    await tableWith([{ id: String(id), productId: id, name: 'Cerveza', price: 1000, qty: 1 }]);
+    await closeOrder('T-1', 'Efectivo', { discountPct: 20 });
+    expect((await db.orders.toArray())[0].total).toBe(800);
+  });
+
+  it('el admin no tiene tope', async () => {
+    asRole('Admin');
+    await openShift();
+    await closePOSOrder([{ id: 'x', name: 'Cerveza', price: 1000, qty: 1 }], 1000, 'Efectivo', { discountPct: 100 });
+    expect((await db.orders.toArray())[0].total).toBe(0);
+  });
+});

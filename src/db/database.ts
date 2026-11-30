@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { getIpc } from '../lib/ipc';
-import { apiFetch, isPublicClientRoute } from '../lib/auth';
+import { apiFetch, getPublicTableKey, isPublicClientRoute } from '../lib/auth';
 
 export interface Product {
   id?: number;
@@ -127,7 +127,16 @@ export interface TableState {
   chairsConfig?: ChairsConfig;
   waiterName?: string;
   label?: string;
+  /** Clave secreta del QR de la mesa: la carta pública la exige para ver la mesa o pedir. */
+  qrKey?: string;
 }
+
+/** Clave aleatoria para el QR de una mesa. */
+export const newTableQrKey = () => {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+};
 
 export interface SystemLog {
   id?: number;
@@ -282,6 +291,8 @@ export interface LoyaltyConfig {
   }[];
   /** Programa de vasos propios (opcional: si falta se usan valores por defecto) */
   mugProgram?: MugProgramConfig;
+  /** Tope de descuento (%) por rol del personal. Admin/Superadmin sin tope. */
+  staffDiscountLimits?: { cajero?: number; mozo?: number; cocinero?: number };
 }
 
 export interface LoyaltyTransaction {
@@ -506,6 +517,7 @@ if (isHost) {
     const t = (db as any)[name] as Table<any>;
     t.hook('creating', function (this: any, _pk: any, obj: any) {
       obj.updatedAt = new Date().toISOString();
+      if (name === 'salonTables' && obj && !obj.qrKey) obj.qrKey = newTableQrKey();
       this.onsuccess = () => {
         notifyChange(name);
         // Comandas nuevas (de esta PC o de los celulares): impresión automática por estación
@@ -728,7 +740,7 @@ if (!isHost) {
         // Comensal sin login (carta QR): solo puede enviar pedidos por la ruta pública.
         // Si falla, el error se propaga para que el comensal sepa que su pedido no llegó.
         if (tableName === 'clientOrders') {
-          await apiFetch('/api/public/client-orders', { method: 'POST', body: JSON.stringify(itemWithId) });
+          await apiFetch('/api/public/client-orders', { method: 'POST', body: JSON.stringify({ ...itemWithId, k: getPublicTableKey() }) });
         }
         return localId;
       }

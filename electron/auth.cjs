@@ -170,8 +170,94 @@ function createRateLimiter(max, windowMs) {
   };
 }
 
+
+// ---------- Validación de contenido por rol ----------
+// canAccess decide QUÉ tabla/operación; esto decide QUÉ campos puede tocar el personal de salón.
+// Los celulares cierran ventas localmente y mandan cambios parciales (stock, puntos, litros), así que
+// mozo y cocinero solo pueden mover esos campos en la dirección que produce una venta.
+const DEFAULT_DISCOUNT_LIMITS = { cajero: 100, mozo: 10, cocinero: 0 };
+const MAX_POINTS_GAIN_PER_UPDATE = 10000;
+const FLOOR_ROLES = new Set(['mozo', 'cocinero']);
+const PRODUCT_FIELDS_FLOOR = new Set(['stock', 'prepCount', 'prepTimeTotal', 'updatedAt']);
+const MUG_FIELDS_FLOOR = new Set(['totalMl', 'fillCount', 'lastFillAt', 'updatedAt']);
+
+function discountLimitFor(role, limits) {
+  const r = normalizeRole(role);
+  if (r === 'admin' || r === 'superadmin') return 100;
+  const raw = limits && limits[r];
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_DISCOUNT_LIMITS[r] ?? 0;
+  const v = Number(raw);
+  return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : (DEFAULT_DISCOUNT_LIMITS[r] ?? 0);
+}
+
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v));
+const extraKeys = (body, allowed) => Object.keys(body || {}).filter(k => !allowed.has(k));
+
+/**
+ * Devuelve un mensaje de error si el rol no puede escribir ese contenido, o null si está permitido.
+ * `current` es el registro actual (para PUT) y `loyaltyConfig` la config global (para descuentos).
+ */
+function validateWrite({ role, table, method, body, current, loyaltyConfig }) {
+  const r = normalizeRole(role);
+  if (r === 'admin' || r === 'superadmin') return null;
+  const m = String(method).toUpperCase();
+  const b = body || {};
+
+  if (table === 'orders' && m === 'POST') {
+    const pct = Number(b.discountPct) || 0;
+    const max = discountLimitFor(r, loyaltyConfig && loyaltyConfig.staffDiscountLimits);
+    if (pct > max) return `Descuento de ${pct}% supera el tope del rol (${max}%)`;
+    return null;
+  }
+  if (!FLOOR_ROLES.has(r)) return null;
+
+  if (table === 'products' && (m === 'PUT' || m === 'PATCH')) {
+    const extra = extraKeys(b, PRODUCT_FIELDS_FLOOR);
+    if (extra.length) return `Sin permiso para modificar ${extra.join(', ')} de productos`;
+    if ('stock' in b && current && num(b.stock) > num(current.stock || 0)) return 'Solo se puede descontar stock';
+    for (const k of ['prepCount', 'prepTimeTotal']) {
+      if (k in b && current && num(b[k]) < num(current[k] || 0)) return `${k} no puede bajar`;
+    }
+    return null;
+  }
+  if (table === 'customers') {
+    if (m === 'POST' && num(b.points || 0) > 0) return 'Un cliente nuevo arranca con 0 puntos';
+    if (m === 'PUT' || m === 'PATCH') {
+      if (current && 'dni' in b && String(b.dni) !== String(current.dni)) return 'Sin permiso para cambiar el DNI';
+      if ('points' in b && current && num(b.points) - num(current.points || 0) > MAX_POINTS_GAIN_PER_UPDATE) {
+        return 'Suma de puntos fuera de rango';
+      }
+    }
+    return null;
+  }
+  if (table === 'mugs' && (m === 'PUT' || m === 'PATCH')) {
+    const extra = extraKeys(b, MUG_FIELDS_FLOOR);
+    if (extra.length) return `Sin permiso para modificar ${extra.join(', ')} del vaso`;
+    for (const k of ['totalMl', 'fillCount']) {
+      if (k in b && current && num(b[k]) < num(current[k] || 0)) return `${k} no puede bajar`;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** ¿Puede `actorRole` crear/editar/borrar al usuario `target` o asignarle `newRole`? */
+function validateUserWrite({ actorRole, method, target, newRole }) {
+  const actorIsSuper = normalizeRole(actorRole) === 'superadmin';
+  if (actorIsSuper) return null;
+  const m = String(method).toUpperCase();
+  if (target && normalizeRole(target.role) === 'superadmin' && (m === 'PUT' || m === 'PATCH' || m === 'DELETE')) {
+    return 'Solo un Superadmin puede modificar o borrar a otro Superadmin';
+  }
+  if (newRole !== undefined && String(newRole || '').trim().toLowerCase() === 'superadmin') {
+    return 'Solo un Superadmin puede asignar ese rol';
+  }
+  return null;
+}
+
 module.exports = {
   hashPassword, verifyPassword, safeEqualPlain,
   canAccess, readableTables, isAdminRole, normalizeRole, publicUser,
   createSessionStore, createRateLimiter, KNOWN_TABLES,
+  validateWrite, validateUserWrite, discountLimitFor,
 };
