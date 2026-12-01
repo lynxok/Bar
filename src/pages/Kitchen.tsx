@@ -12,57 +12,44 @@ import {
   Filter
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { detectNewIds, formatComandaTable } from '../lib/comandas';
+import { playNewComandaSound, unlockAudio } from '../lib/sound';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 export default function Kitchen() {
-  const { comandas, updateComandaStatus, products } = useStore();
+  const { comandas, comandasLoaded, updateComandaStatus, products } = useStore();
   const [filter, setFilter] = useState<'pending' | 'preparing' | 'ready'>('pending');
   const [selectedStation, setSelectedStation] = useState<string>('Todas');
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => localStorage.getItem('lynx_kitchen_sound') !== 'false');
+  const [audioBlocked, setAudioBlocked] = useState<boolean>(false);
 
-  // Store last comanda count to detect new items and trigger alert sound
-  const prevComandasCount = useRef<number>(0);
+  // Almacena los IDs ya vistos para sonar incluso en la primera comanda (0 -> 1)
+  const seenComandaIds = useRef<Set<number> | null>(null);
 
   // Filter out delivered orders
   const activeComandas = comandas.filter(c => c.status !== 'delivered');
 
-  // Trigger sound when count of active comandas increases
   useEffect(() => {
-    if (activeComandas.length > prevComandasCount.current) {
-      if (soundEnabled && prevComandasCount.current > 0) {
-        try {
-          const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-          const oscillator = audioCtx.createOscillator();
-          const gainNode = audioCtx.createGain();
-          oscillator.connect(gainNode);
-          gainNode.connect(audioCtx.destination);
-          
-          oscillator.type = 'sine';
-          oscillator.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5 note
-          gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-          
-          oscillator.start();
-          oscillator.stop(audioCtx.currentTime + 0.15);
-
-          setTimeout(() => {
-            const osc2 = audioCtx.createOscillator();
-            const gain2 = audioCtx.createGain();
-            osc2.connect(gain2);
-            gain2.connect(audioCtx.destination);
-            osc2.type = 'sine';
-            osc2.frequency.setValueAtTime(880.00, audioCtx.currentTime); // A5 note
-            gain2.gain.setValueAtTime(0.1, audioCtx.currentTime);
-            osc2.start();
-            osc2.stop(audioCtx.currentTime + 0.25);
-          }, 150);
-        } catch (e) {
-          console.error("Audio Context failed to start:", e);
-        }
-      }
+    const { nextSeen, added } = detectNewIds(seenComandaIds.current, activeComandas, comandasLoaded);
+    seenComandaIds.current = nextSeen;
+    if (added.length > 0 && soundEnabled) {
+      void playNewComandaSound().then(played => setAudioBlocked(!played));
     }
-    prevComandasCount.current = activeComandas.length;
-  }, [activeComandas.length, soundEnabled]);
+  }, [activeComandas, comandasLoaded, soundEnabled]);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    localStorage.setItem('lynx_kitchen_sound', String(next));
+    if (next) {
+      void unlockAudio().then(() => playNewComandaSound()).then(played => setAudioBlocked(!played));
+    }
+  };
+
+  const handleTestSound = () => {
+    void unlockAudio().then(() => playNewComandaSound()).then(played => setAudioBlocked(!played));
+  };
 
   // Dynamically build stations/categories from products
   const stations = ['Todas', ...Array.from(new Set(products.map(p => p.category).filter(Boolean)))];
@@ -160,9 +147,9 @@ export default function Kitchen() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Sound toggle button */}
+          {/* Sound toggle + test button */}
           <button
-            onClick={() => setSoundEnabled(!soundEnabled)}
+            onClick={handleToggleSound}
             className={cn(
               "p-3 rounded-xl border transition-all shadow-sm active:scale-95 cursor-pointer",
               soundEnabled ? "bg-emerald-50 border-emerald-200 text-brand hover:bg-emerald-100 dark:text-emerald-400" : "bg-slate-50 border-slate-200 text-slate-400 dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-400"
@@ -171,6 +158,20 @@ export default function Kitchen() {
           >
             {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
           </button>
+          {soundEnabled && (
+            <button
+              onClick={handleTestSound}
+              className={cn(
+                "px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer active:scale-95",
+                audioBlocked
+                  ? "bg-amber-500 border-amber-600 text-white animate-pulse"
+                  : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-white/5 dark:border-white/10 dark:text-zinc-300"
+              )}
+              title="Reproducir timbre de prueba y activar audio del navegador"
+            >
+              {audioBlocked ? "Activar audio" : "Probar sonido"}
+            </button>
+          )}
 
           {/* Dynamic Station/Category selection dropdown */}
           <div className="relative flex items-center bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 gap-2">
@@ -249,7 +250,7 @@ export default function Kitchen() {
                     <div className={cn("p-4 flex justify-between items-start border-b transition-all", styles.header)}>
                       <div>
                         <h3 className={cn("font-black text-lg leading-none mb-1", styles.title)}>
-                          {order.tableId.startsWith('T-') ? `MESA ${order.tableId.split('-')[1]}` : 'POS / LLEVAR'}
+                          {formatComandaTable(order.tableId).toUpperCase()}
                         </h3>
                         <div className={cn("flex items-center gap-1.5 text-xs font-bold uppercase", styles.clock)}>
                           <Clock className="w-3 h-3" />

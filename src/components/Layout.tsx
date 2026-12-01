@@ -3,7 +3,9 @@ import { isLowStock, readLowStockThreshold } from '../lib/stock';
 import { logout, getStoredUser, isSuperadminRole, isAdminRole } from '../lib/auth';
 import { useBusiness } from "../contexts/BusinessContext";
 import { NotificationService } from "../lib/NotificationService";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { detectNewIds, formatComandaTable, getReadyComandas } from "../lib/comandas";
+import { playComandaReadySound, playQrOrderSound } from "../lib/sound";
 import {
   LayoutDashboard,
   Grid,
@@ -62,12 +64,13 @@ interface NavGroup {
 export function Layout() {
   const location = useLocation();
   const { businessName, logo } = useBusiness();
-  const { clientOrders, approveClientOrder, rejectClientOrder, products, messages } = useStore();
+  const { clientOrders, clientOrdersLoaded, approveClientOrder, rejectClientOrder, products, messages, comandas, comandasLoaded } = useStore();
   const [isChatOpen, setIsChatOpen] = useState(false);
   const unreadChatCount = messages.filter(m => m.status === 'sent').length;
   // Alerta global de stock bajo (antes solo se actualizaba al abrir Inventario)
   const lowStockCount = products.filter(p => isLowStock(p, readLowStockThreshold())).length;
-  const [prevPendingCount, setPrevPendingCount] = useState(0);
+  const seenQrIdsRef = useRef<Set<number> | null>(null);
+  const seenReadyComandaIdsRef = useRef<Set<number> | null>(null);
   
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     return localStorage.getItem('sidebar_collapsed') === 'true';
@@ -94,32 +97,48 @@ export function Layout() {
 
   // Audio and Desktop Notification on new pending QR order arrival
   useEffect(() => {
-    const currentPendingCount = clientOrders.filter(co => co.status === 'pending').length;
-    if (currentPendingCount > prevPendingCount) {
+    const pending = clientOrders.filter(co => co.status === 'pending');
+    const { nextSeen, added } = detectNewIds(seenQrIdsRef.current, pending, clientOrdersLoaded);
+    seenQrIdsRef.current = nextSeen;
+    if (added.length > 0) {
       if ('Notification' in window && Notification.permission === 'granted') {
-        const latestOrder = clientOrders.find(co => co.status === 'pending');
+        const latestOrder = pending.find(co => co.id === added[added.length - 1]);
         NotificationService.sendNotification('Nuevo Pedido QR', {
           body: `Mesa ${latestOrder?.tableId.replace('T-', '')} ha enviado un nuevo pedido.`
         });
       }
-      
-      try {
-        const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const oscillator = audioCtx.createOscillator();
-        const gainNode = audioCtx.createGain();
-        oscillator.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
-        gainNode.gain.setValueAtTime(0.08, audioCtx.currentTime);
-        oscillator.start();
-        oscillator.stop(audioCtx.currentTime + 0.15);
-      } catch (err) {
-        console.error('Audio alert failed:', err);
-      }
+      void playQrOrderSound();
     }
-    setPrevPendingCount(currentPendingCount);
-  }, [clientOrders, prevPendingCount]);
+  }, [clientOrders, clientOrdersLoaded]);
+
+  // Aviso sonoro y notificación en Caja cuando cocina completa una comanda
+  useEffect(() => {
+    const ready = getReadyComandas(comandas);
+    const { nextSeen, added } = detectNewIds(seenReadyComandaIdsRef.current, ready, comandasLoaded);
+    seenReadyComandaIdsRef.current = nextSeen;
+    const role = getStoredUser()?.role?.toLowerCase();
+    if (added.length === 0 || role === 'cocinero' || location.pathname === '/cocina') return;
+
+    const latest = ready.find(c => c.id === added[added.length - 1]);
+    const tableLabel = formatComandaTable(latest?.tableId);
+    setNotifications(prev => [
+      {
+        id: `comanda-ready-${added[added.length - 1]}`,
+        title: `Comanda lista · ${tableLabel}`,
+        message: 'Cocina completó un pedido listo para entregar.',
+        type: 'success',
+        time: 'Ahora',
+        read: false,
+      },
+      ...prev,
+    ]);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      NotificationService.sendNotification(`Comanda lista (${tableLabel})`, {
+        body: 'Cocina completó un pedido listo para entregar.',
+      });
+    }
+    void playComandaReadySound();
+  }, [comandas, comandasLoaded, location.pathname]);
 
   // Sincronizar alertas de stock con notificaciones
   useEffect(() => {
@@ -500,7 +519,7 @@ export function Layout() {
                 LYNX BarOS by LYNX Consulting
               </span>
               <span className="text-xs text-emerald-400/70 font-semibold">
-                v1.2.0 (Local-First)
+                v{getIpc()?.sendSync('get-app-version') || '1.3.0'} (Local-First)
               </span>
             </div>
           )}

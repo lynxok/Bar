@@ -24,13 +24,19 @@ import {
   Minus,
   Plus,
   UserCheck,
+  ChefHat,
+  Check,
+  BellRing,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { formatDistanceToNow } from "date-fns";
+import { es } from "date-fns/locale";
 import { useStore } from "../contexts/StoreContext";
 import { useBusiness } from "../contexts/BusinessContext";
 import { formatMoney } from "../lib/format";
 import { cn } from "../lib/utils";
+import { formatComandaTable, getActiveKitchenCount, getReadyComandas } from "../lib/comandas";
 
 
 interface ContextMenuState {
@@ -41,8 +47,9 @@ interface ContextMenuState {
 
 export function Dashboard() {
   const { showToast } = useToast();
-  const { tables, orders, products, closeOrder, updateCustomerPoints } = useStore();
+  const { tables, orders, products, comandas, updateComandaStatus, closeOrder, updateCustomerPoints } = useStore();
   const { taxRate, pricesIncludeTax } = useBusiness();
+  const [deliveringId, setDeliveringId] = useState<number | null>(null);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -150,8 +157,21 @@ export function Dashboard() {
     .reduce((acc: number, o: any) => acc + (o.total || 0), 0);
 
   const activeTablesCount = tables.filter(t => t.status === "occupied").length;
-  const pendingOrdersCount = tables.filter((t: any) => t.orderItems && t.orderItems.length > 0).length;
+  const readyComandas = getReadyComandas(comandas);
+  const pendingOrdersCount = getActiveKitchenCount(comandas);
   const stockAlertsCount = products.filter((p: any) => p.stock < 5).length;
+
+  const handleMarkDelivered = async (comandaId: number) => {
+    setDeliveringId(comandaId);
+    try {
+      await updateComandaStatus(comandaId, 'delivered');
+      showToast('Comanda marcada como entregada', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'No se pudo marcar como entregada.', 'error');
+    } finally {
+      setDeliveringId(null);
+    }
+  };
 
   const STATUS_COLORS: Record<string, string> = {
     available: "bg-emerald-50 border-emerald-200 text-emerald-700",
@@ -273,9 +293,9 @@ export function Dashboard() {
           <div>
             <div className="text-slate-500 dark:text-zinc-400 text-xs font-semibold mb-1">Comandas en Curso</div>
             <div className="text-2xl font-bold text-slate-900 dark:text-zinc-100">{pendingOrdersCount}</div>
-            <div className="text-amber-500 text-xs mt-2 flex items-center font-medium">
+            <div className={cn("text-xs mt-2 flex items-center font-medium", readyComandas.length > 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-amber-500")}>
               <Clock className="h-3 w-3 mr-1" />
-              En preparación
+              {readyComandas.length > 0 ? `${readyComandas.length} lista${readyComandas.length === 1 ? '' : 's'} para entregar` : 'En preparación'}
             </div>
           </div>
           <div className="bg-amber-50 dark:bg-amber-950/40 p-3 rounded-lg text-amber-500 dark:text-amber-400">
@@ -297,6 +317,94 @@ export function Dashboard() {
           </div>
         </Card>
       </div>
+
+      {/* Comandas completadas por cocina pendientes de entrega */}
+      <Card
+        className={cn(
+          "p-5 shadow-sm transition-all",
+          readyComandas.length > 0
+            ? "border-2 border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/20"
+            : "border border-slate-200 dark:border-slate-800"
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className={cn(
+              "p-2.5 rounded-xl",
+              readyComandas.length > 0
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-zinc-400"
+            )}>
+              {readyComandas.length > 0 ? <BellRing className="w-5 h-5" /> : <ChefHat className="w-5 h-5" />}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-slate-800 dark:text-zinc-100">Comandas Listas para Entregar</h3>
+                {readyComandas.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-black bg-emerald-600 text-white">
+                    {readyComandas.length}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                {readyComandas.length > 0
+                  ? 'Cocina completó estas comandas. Confirmá cada entrega cuando salga a la mesa.'
+                  : pendingOrdersCount > 0
+                    ? `Sin comandas listas aún · ${pendingOrdersCount} en preparación en cocina.`
+                    : 'Sin comandas listas pendientes de entrega.'}
+              </p>
+            </div>
+          </div>
+          <Link to="/cocina" className="text-brand dark:text-emerald-400 text-xs font-bold hover:underline flex items-center gap-1">
+            Ir a Cocina <ChevronRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        {readyComandas.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+            {readyComandas.map((comanda: any) => (
+              <div
+                key={comanda.id}
+                className="bg-white dark:bg-[var(--bg-surface)] border border-emerald-200 dark:border-emerald-500/30 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-xs"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-white/10">
+                    <span className="font-black text-sm text-slate-900 dark:text-zinc-100 uppercase">
+                      {formatComandaTable(comanda.tableId)}
+                    </span>
+                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                      {formatDistanceToNow(new Date(comanda.timestamp), { addSuffix: true, locale: es })}
+                    </span>
+                  </div>
+                  <ul className="mt-2.5 space-y-1.5 text-xs text-slate-700 dark:text-zinc-200">
+                    {(comanda.items || []).map((item: any, idx: number) => (
+                      <li key={idx} className="flex items-start justify-between gap-2">
+                        <span className="font-semibold">
+                          <span className="font-black text-brand dark:text-emerald-400 mr-1.5">{item.qty}×</span>
+                          {item.name}
+                        </span>
+                        {item.notes && (
+                          <span className="text-[11px] font-bold bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded">
+                            {item.notes}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <button
+                  disabled={deliveringId === comanda.id}
+                  onClick={() => handleMarkDelivered(comanda.id)}
+                  className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  {deliveringId === comanda.id ? 'Marcando...' : 'Marcar entregada'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <div className="grid grid-cols-12 gap-6">
         {/* Sales Chart */}

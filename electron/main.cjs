@@ -16,6 +16,10 @@ const {
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const userDataPath = app.getPath('userData');
+// Permite reproducir alertas sonoras (Web Audio) en monitores KDS/Caja sin requerir clic previo.
+if (app && app.commandLine && typeof app.commandLine.appendSwitch === 'function') {
+  app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+}
 
 let win;
 

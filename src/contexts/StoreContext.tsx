@@ -38,6 +38,7 @@ interface StoreContextType {
   paymentOrders: PaymentOrder[];
   orders: any[];
   comandas: any[];
+  comandasLoaded: boolean;
   rewards: any[];
   customers: any[];
   shifts: Shift[];
@@ -48,6 +49,7 @@ interface StoreContextType {
   loyaltyTransactions: LoyaltyTransaction[];
   activeShift: Shift | null;
   clientOrders: ClientOrder[];
+  clientOrdersLoaded: boolean;
   billingDrafts: BillingDraft[];
 
   submitClientOrder: (tableId: string, customerId: string, items: any[], total: number) => Promise<void>;
@@ -112,14 +114,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const paymentOrders = useLiveQuery(() => db.paymentOrders.toArray()) || [];
   const orders = useLiveQuery(() => db.orders.orderBy('id').reverse().toArray()) || [];
   const tablesFromDB = useLiveQuery(() => db.salonTables.toArray()) || [];
-  const comandas = useLiveQuery(() => db.comandas.orderBy('id').reverse().toArray()) || [];
+  const rawComandas = useLiveQuery(() => db.comandas.orderBy('id').reverse().toArray());
+  const comandas = rawComandas || [];
+  const comandasLoaded = rawComandas !== undefined;
   const rewards = useLiveQuery(() => db.rewards.toArray()) || [];
   const customers = useLiveQuery(() => db.customers.toArray()) || [];
   const shifts = useLiveQuery(() => db.shifts.toArray()) || [];
   const users = useLiveQuery(() => db.users.toArray()) || [];
   const messages = useLiveQuery(() => db.messages.orderBy('timestamp').toArray()) || [];
   const floorPlans = useLiveQuery(() => db.floorPlans.orderBy('timestamp').reverse().toArray()) || [];
-  const clientOrders = useLiveQuery(() => db.clientOrders.orderBy('timestamp').reverse().toArray()) || [];
+  const rawClientOrders = useLiveQuery(() => db.clientOrders.orderBy('timestamp').reverse().toArray());
+  const clientOrders = rawClientOrders || [];
+  const clientOrdersLoaded = rawClientOrders !== undefined;
   const billingDrafts = useLiveQuery(() => db.billingDrafts.orderBy('date').reverse().toArray()) || [];
 
   // Persistent Loyalty Config & Transactions from IndexedDB
@@ -369,7 +375,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const updateComandaStatus = async (id: number, status: any) => {
-    await db.transaction('rw', [db.comandas, db.products], async () => {
+    await db.transaction('rw', [db.comandas, db.products, db.salonTables], async () => {
       const comanda = await db.comandas.get(id);
       if (comanda && status === 'ready' && comanda.status !== 'ready') {
         const elapsedMinutes = (Date.now() - new Date(comanda.timestamp).getTime()) / 60000;
@@ -384,6 +390,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
       await db.comandas.update(id, { status });
+      // Al entregar la última comanda de la mesa, pasa de "Espera Cocina" a "Consumiendo".
+      if (comanda && status === 'delivered' && comanda.tableId && comanda.tableId !== 'POS_FAST') {
+        const remaining = await db.comandas
+          .where('tableId')
+          .equals(comanda.tableId)
+          .filter(c => c.id !== id && c.status !== 'delivered')
+          .count();
+        if (remaining === 0) {
+          const table = await db.salonTables.get(comanda.tableId);
+          if (table && table.status === 'waiting_food') {
+            await db.salonTables.update(comanda.tableId, {
+              status: 'consuming',
+              lastUpdate: new Date().toISOString(),
+            });
+          }
+        }
+      }
     });
   };
 
@@ -619,9 +642,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const value: StoreContextType = {
-      products, tables, expenses, paymentOrders, orders, comandas,
+      products, tables, expenses, paymentOrders, orders, comandas, comandasLoaded,
       rewards, customers, shifts, users, messages, floorPlans,
-      loyaltyConfig, loyaltyTransactions, activeShift, clientOrders,
+      loyaltyConfig, loyaltyTransactions, activeShift, clientOrders, clientOrdersLoaded,
       billingDrafts,
       submitClientOrder, approveClientOrder, rejectClientOrder,
       saveFloorPlan, loadFloorPlan, deleteFloorPlan, setDefaultFloorPlan,

@@ -25,9 +25,12 @@ import {
   ShoppingBag,
   Clock,
   Trash2,
-  Beer
+  Beer,
+  ChefHat
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { detectNewIds, formatComandaTable, getComandaItemSets, getReadyComandas } from '../lib/comandas';
+import { playComandaReadySound, playQrOrderSound } from '../lib/sound';
 import { Html5Qrcode } from 'html5-qrcode';
 import { MugFillModal } from '../components/mugs/MugFillModal';
 import { useDiscountLimit } from '../lib/useDiscountLimit';
@@ -37,11 +40,14 @@ export function WaiterMobile() {
     tables, 
     products, 
     addComanda, 
+    updateComandaStatus,
     updateTableOrder, 
     closeOrder, 
     updateTable,
     comandas, 
-    clientOrders 
+    comandasLoaded,
+    clientOrders,
+    clientOrdersLoaded 
   } = useStore();
 
   // Navigation tabs: 'tables' | 'menu' | 'scan'
@@ -167,20 +173,44 @@ export function WaiterMobile() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  // Toast logic for incoming QR orders
-  const lastPendingCountRef = useRef(0);
+  const readyComandas = getReadyComandas(comandas || []);
+  const [deliveringId, setDeliveringId] = useState<number | null>(null);
+
+  // Toast y timbre local al recibir un nuevo pedido QR
+  const seenQrIdsRef = useRef<Set<number> | null>(null);
   useEffect(() => {
     const pendingOrders = clientOrders?.filter(o => o.status === 'pending') || [];
-    if (pendingOrders.length > lastPendingCountRef.current) {
+    const { nextSeen, added } = detectNewIds(seenQrIdsRef.current, pendingOrders, clientOrdersLoaded);
+    seenQrIdsRef.current = nextSeen;
+    if (added.length > 0) {
       triggerToast('¡Nuevo pedido QR recibido!', 'success');
-      try {
-        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-84.wav');
-        audio.volume = 0.5;
-        audio.play();
-      } catch (e) {}
+      void playQrOrderSound();
     }
-    lastPendingCountRef.current = pendingOrders.length;
-  }, [clientOrders]);
+  }, [clientOrders, clientOrdersLoaded]);
+
+  // Aviso sonoro cuando cocina marca una comanda como lista para entregar
+  const seenReadyIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const { nextSeen, added } = detectNewIds(seenReadyIdsRef.current, readyComandas, comandasLoaded);
+    seenReadyIdsRef.current = nextSeen;
+    if (added.length > 0) {
+      const latest = readyComandas.find(c => c.id === added[added.length - 1]);
+      triggerToast(`Pedido listo en cocina (${formatComandaTable(latest?.tableId)})`, 'success');
+      void playComandaReadySound();
+    }
+  }, [readyComandas, comandasLoaded]);
+
+  const handleMarkDelivered = async (comandaId: number) => {
+    setDeliveringId(comandaId);
+    try {
+      await updateComandaStatus(comandaId, 'delivered');
+      triggerToast('Comanda marcada como entregada.');
+    } catch {
+      triggerToast('No se pudo marcar la comanda como entregada', 'error');
+    } finally {
+      setDeliveringId(null);
+    }
+  };
 
   const handleLogout = () => {
     void logout().finally(() => window.location.reload());
@@ -398,6 +428,49 @@ export function WaiterMobile() {
               />
             </div>
 
+            {/* Comandas listas para entregar */}
+            {readyComandas.length > 0 && (
+              <div className="bg-emerald-950/50 border-2 border-emerald-500/60 rounded-3xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-300 font-black text-xs uppercase tracking-wider">
+                    <ChefHat className="w-4 h-4" /> Listas en Cocina ({readyComandas.length})
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  {readyComandas.map((comanda) => (
+                    <div key={comanda.id} className="bg-dark-card border border-emerald-500/30 rounded-2xl p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-black text-xs text-white uppercase">
+                          {formatComandaTable(comanda.tableId)}
+                        </span>
+                        <span className="text-[11px] text-emerald-300 font-semibold">
+                          {new Date(comanda.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <div className="space-y-1 text-xs text-slate-300">
+                        {(comanda.items || []).map((item: any, idx: number) => (
+                          <div key={idx} className="flex items-center justify-between gap-2">
+                            <span className="truncate">{item.name}</span>
+                            <span className="font-black text-white shrink-0">x{item.qty}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {typeof comanda.id === 'number' && (
+                        <button
+                          disabled={deliveringId === comanda.id}
+                          onClick={() => handleMarkDelivered(comanda.id!)}
+                          className="w-full min-h-[44px] py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          {deliveringId === comanda.id ? 'Marcando...' : 'Marcar entregada'}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* List */}
             <div className="space-y-4">
               {tables
@@ -408,9 +481,7 @@ export function WaiterMobile() {
                   const elapsedMinutes = table.lastUpdate ? Math.floor((Date.now() - new Date(table.lastUpdate).getTime()) / 60000) : null;
                   
                   // Kitchen comanda states
-                  const activeComandas = comandas?.filter(c => c.tableId === table.id) || [];
-                  const pendingItems = new Set(activeComandas.filter(c => c.status === 'pending' || c.status === 'cooking').flatMap(c => c.items.map(i => i.name)));
-                  const readyItems = new Set(activeComandas.filter(c => c.status === 'ready').flatMap(c => c.items.map(i => i.name)));
+                  const { pendingItems, readyItems, readyComandas: tableReadyComandas } = getComandaItemSets(comandas || [], table.id);
 
                   return (
                     <div 
@@ -499,6 +570,25 @@ export function WaiterMobile() {
                               </div>
                             )}
                           </div>
+
+                          {/* Comandas listas de esta mesa */}
+                          {tableReadyComandas.length > 0 && (
+                            <div className="space-y-2 pt-1">
+                              {tableReadyComandas.map((rc) => (
+                                typeof rc.id === 'number' && (
+                                  <button
+                                    key={rc.id}
+                                    disabled={deliveringId === rc.id}
+                                    onClick={() => handleMarkDelivered(rc.id!)}
+                                    className="w-full min-h-[44px] py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                  >
+                                    <Check className="w-4 h-4" />
+                                    Marcar entregada ({rc.items.map((i: any) => `${i.qty}× ${i.name}`).join(', ')})
+                                  </button>
+                                )
+                              ))}
+                            </div>
+                          )}
 
                           {/* Actions */}
                           <div className="flex gap-2 pt-2">

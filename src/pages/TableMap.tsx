@@ -11,9 +11,11 @@ import { TableQrModal } from './tablemap/TableQrModal';
 import { 
   X, Plus, Minus, Save, Trash2, Layout, Users, RotateCw,
   ZoomIn, ZoomOut, Maximize2, Wallet, CreditCard, ArrowRightLeft,
-  User, ArrowRight, ChefHat, Smartphone, Star, ChevronDown
+  User, ArrowRight, ChefHat, Smartphone, Star, ChevronDown, Check
 } from "lucide-react";
 import { cn } from "../lib/utils";
+import { detectNewIds, formatComandaTable, getComandaItemSets, getReadyComandas } from "../lib/comandas";
+import { playQrOrderSound } from "../lib/sound";
 import { useStore, Table } from "../contexts/StoreContext";
 import { useBusiness } from "../contexts/BusinessContext";
 import { useToast } from "../components/ui/Toast";
@@ -26,30 +28,28 @@ import { db } from "../db/database";
 const isRotatable = (type: Table['type']) => type !== 'round' && type !== 'stool';
 
 export function TableMap() {
-  const { tables, products, updateTableOrder, closeOrder, moveTable, addTable, removeTable, updateTable, renameTable, addComanda, floorPlans, saveFloorPlan, loadFloorPlan, deleteFloorPlan, setDefaultFloorPlan, clientOrders, approveClientOrder, rejectClientOrder, comandas } = useStore();
+  const { tables, products, updateTableOrder, closeOrder, moveTable, addTable, removeTable, updateTable, renameTable, addComanda, updateComandaStatus, floorPlans, saveFloorPlan, loadFloorPlan, deleteFloorPlan, setDefaultFloorPlan, clientOrders, clientOrdersLoaded, approveClientOrder, rejectClientOrder, comandas } = useStore();
   const { taxRate, pricesIncludeTax } = useBusiness();
   const { showToast, confirm } = useToast();
 
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [isMobileOrdersOpen, setIsMobileOrdersOpen] = useState(false);
+  const [isReadyComandasOpen, setIsReadyComandasOpen] = useState(false);
+  const [deliveringComandaId, setDeliveringComandaId] = useState<number | null>(null);
   const [hoveredTableId, setHoveredTableId] = useState<string | null>(null);
   const [expandedMobileTables, setExpandedMobileTables] = useState<Record<string, boolean>>({});
+  const readyComandas = getReadyComandas(comandas || []);
 
-  const lastPendingCountRef = useRef(0);
+  const seenQrIdsRef = useRef<Set<number> | null>(null);
   useEffect(() => {
     const pendingOrders = clientOrders?.filter(o => o.status === 'pending') || [];
-    if (pendingOrders.length > lastPendingCountRef.current) {
+    const { nextSeen, added } = detectNewIds(seenQrIdsRef.current, pendingOrders, clientOrdersLoaded);
+    seenQrIdsRef.current = nextSeen;
+    if (added.length > 0) {
       setIsMobileOrdersOpen(true);
-      try {
-        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-84.wav');
-        audio.volume = 0.5;
-        audio.play();
-      } catch (e) {
-        console.log("Audio play failed: ", e);
-      }
+      void playQrOrderSound();
     }
-    lastPendingCountRef.current = pendingOrders.length;
-  }, [clientOrders]);
+  }, [clientOrders, clientOrdersLoaded]);
 
   const handleCleanTable = async (tableId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -945,6 +945,17 @@ export function TableMap() {
 
           {!isEditingLayout && (
             <div className="flex gap-3">
+              {readyComandas.length > 0 && (
+                <button
+                  onClick={() => setIsReadyComandasOpen(true)}
+                  className="flex items-center gap-2.5 px-5 py-4 rounded-2xl text-sm font-black transition-all shadow-sm border bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 active:scale-95 relative dark:bg-emerald-950/40 dark:border-emerald-500/40 dark:text-emerald-300"
+                >
+                  <ChefHat className="w-5 h-5" /> COMANDAS LISTAS
+                  <span className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-emerald-600 text-white rounded-full flex items-center justify-center text-xs font-black animate-bounce shadow-md">
+                    {readyComandas.length}
+                  </span>
+                </button>
+              )}
               {(() => {
                 const pendingOrders = clientOrders?.filter(o => o.status === 'pending') || [];
                 return (
@@ -1049,17 +1060,7 @@ export function TableMap() {
               const totalItemsPrice = hoveredTable.order.reduce((acc, i) => acc + (i.price * i.qty), 0);
               
               // Get active kitchen items status
-              const activeComandas = comandas?.filter(c => c.tableId === hoveredTable.id) || [];
-              const pendingItems = new Set(
-                activeComandas
-                  .filter(c => c.status === 'pending' || c.status === 'cooking')
-                  .flatMap(c => c.items.map(i => i.name))
-              );
-              const readyItems = new Set(
-                activeComandas
-                  .filter(c => c.status === 'ready')
-                  .flatMap(c => c.items.map(i => i.name))
-              );
+              const { pendingItems, readyItems } = getComandaItemSets(comandas || [], hoveredTable.id);
 
               return (
                 <div 
@@ -1203,17 +1204,7 @@ export function TableMap() {
               const elapsedMinutes = table.lastUpdate ? Math.floor((Date.now() - new Date(table.lastUpdate).getTime()) / 60000) : null;
               
               // Get active kitchen items status
-              const activeComandas = comandas?.filter(c => c.tableId === table.id) || [];
-              const pendingItems = new Set(
-                activeComandas
-                  .filter(c => c.status === 'pending' || c.status === 'cooking')
-                  .flatMap(c => c.items.map(i => i.name))
-              );
-              const readyItems = new Set(
-                activeComandas
-                  .filter(c => c.status === 'ready')
-                  .flatMap(c => c.items.map(i => i.name))
-              );
+              const { pendingItems, readyItems } = getComandaItemSets(comandas || [], table.id);
 
               // Map status labels & styles
               const statusLabels: Record<Table['status'], string> = {
@@ -1360,8 +1351,11 @@ export function TableMap() {
           onClose={() => setSelectedTableId(null)}
           onAddItem={handleAddItem}
           onRemoveItem={handleRemoveItem}
-          onSendToKitchen={() => {
-            addComanda(selectedTableId!, orderItems);
+          onSendToKitchen={async () => {
+            const tableId = selectedTableId!;
+            await addComanda(tableId, orderItems);
+            await updateTable(tableId, { status: 'waiting_food' });
+            showToast(`Comanda enviada a cocina (${formatComandaTable(tableId)})`, 'success');
             setSelectedTableId(null);
           }}
           onOpenPayment={() => setIsPaymentModalOpen(true)}
@@ -1512,6 +1506,71 @@ export function TableMap() {
               >
                 Cerrar
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isReadyComandasOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setIsReadyComandasOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden border border-slate-200 dark:bg-[var(--bg-surface)] dark:border-white/10" onClick={(e) => e.stopPropagation()}>
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-emerald-50/70 shrink-0 dark:border-white/10 dark:bg-emerald-950/30">
+              <div>
+                <h2 className="font-bold text-xl text-slate-800 flex items-center gap-2 dark:text-zinc-100">
+                  <ChefHat className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> Comandas Listas para Entregar
+                </h2>
+                <p className="text-sm text-slate-500 font-medium dark:text-zinc-400">Confirmá cada comanda cuando salga hacia la mesa.</p>
+              </div>
+              <button onClick={() => setIsReadyComandasOpen(false)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-colors dark:text-zinc-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {readyComandas.length === 0 ? (
+                <div className="text-center py-12 text-slate-400 dark:text-zinc-400">
+                  <ChefHat className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                  <p className="font-semibold text-slate-600 dark:text-zinc-300">No hay comandas listas pendientes</p>
+                </div>
+              ) : (
+                readyComandas.map((comanda: any) => (
+                  <div key={comanda.id} className="bg-slate-50 rounded-xl p-4 border border-emerald-200 flex flex-col gap-3 dark:bg-[var(--color-paper-subtle)] dark:border-emerald-500/30">
+                    <div className="flex justify-between items-center">
+                      <span className="bg-emerald-600 text-white font-black px-3 py-1 rounded-lg text-sm uppercase">
+                        {formatComandaTable(comanda.tableId)}
+                      </span>
+                      <span className="text-xs text-slate-400 font-medium dark:text-zinc-400">
+                        {new Date(comanda.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-150 p-3 dark:bg-[var(--bg-surface)] space-y-1">
+                      {(comanda.items || []).map((item: any, idx: number) => (
+                        <div key={idx} className="flex justify-between text-sm text-slate-700 dark:text-zinc-300">
+                          <span>{item.name}</span>
+                          <span className="font-bold">x{item.qty}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      disabled={deliveringComandaId === comanda.id}
+                      onClick={async () => {
+                        setDeliveringComandaId(comanda.id);
+                        try {
+                          await updateComandaStatus(comanda.id, 'delivered');
+                          showToast('Comanda marcada como entregada', 'success');
+                        } catch {
+                          showToast('No se pudo marcar como entregada', 'error');
+                        } finally {
+                          setDeliveringComandaId(null);
+                        }
+                      }}
+                      className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" />
+                      {deliveringComandaId === comanda.id ? 'Marcando...' : 'Marcar entregada'}
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
