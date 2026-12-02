@@ -1,6 +1,7 @@
 import { useState, useEffect, Fragment } from "react";
 import { isLowStock, isLowStock as isLowStockFn, readLowStockThreshold, saveLowStockThreshold } from '../lib/stock';
 import { PurchaseListModal } from '../components/PurchaseListModal';
+import { BulkCostModal } from '../components/BulkCostModal';
 import {
   Package,
   ArrowUpRight,
@@ -20,7 +21,8 @@ import {
   Save,
   Search,
   Layers,
-  History
+  History,
+  Percent
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { formatMoney } from "../lib/format";
@@ -54,6 +56,8 @@ export function Inventory() {
   const [thresholdInput, setThresholdInput] = useState(() => String(readLowStockThreshold()));
   const setLowStockThreshold = (n: number) => { setLowStockThresholdState(n); saveLowStockThreshold(n); };
   const [isPurchaseListOpen, setIsPurchaseListOpen] = useState(false);
+  const [isBulkCostOpen, setIsBulkCostOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [newProductMinStock, setNewProductMinStock] = useState<number | ''>('');
   const { setLowStockCount } = useAlerts();
 
@@ -267,6 +271,13 @@ export function Inventory() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <button
+            onClick={() => setIsBulkCostOpen(true)}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-label-caps text-xs sm:text-xs font-bold text-slate-700 dark:text-zinc-200 bg-white dark:bg-dark-muted hover:bg-slate-50 dark:hover:bg-dark-muted transition-all cursor-pointer"
+          >
+            <Percent className="h-4 w-4 text-brand dark:text-emerald-400" />
+            {selectedIds.length > 0 ? `Ajustar costos % (${selectedIds.length})` : 'Ajustar costos %'}
+          </button>
           <button className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-label-caps text-xs sm:text-xs font-bold text-slate-700 dark:text-zinc-200 bg-white dark:bg-dark-muted hover:bg-slate-50 dark:hover:bg-dark-muted transition-all">
             <Upload className="h-4 w-4" />
             Importar CSV
@@ -440,6 +451,22 @@ export function Inventory() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 dark:bg-dark-subtle border-b border-slate-200 dark:border-slate-800">
+                <th className="pl-4 pr-2 py-4 w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Seleccionar todos los productos visibles"
+                    checked={filteredProducts.length > 0 && filteredProducts.every(p => p.id != null && selectedIds.includes(p.id))}
+                    onChange={(e) => {
+                      const visibleIds = filteredProducts.map(p => p.id).filter((id): id is number => id != null);
+                      if (e.target.checked) {
+                        setSelectedIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+                      } else {
+                        setSelectedIds(prev => prev.filter(id => !visibleIds.includes(id)));
+                      }
+                    }}
+                    className="w-4 h-4 accent-brand rounded cursor-pointer"
+                  />
+                </th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400">NOMBRE DEL PRODUCTO</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400">CATEGORÍA</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">STOCK ACTUAL</th>
@@ -453,7 +480,7 @@ export function Inventory() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-8 text-center text-on-surface-variant">
+                  <td colSpan={9} className="px-6 py-8 text-center text-on-surface-variant">
                     No se encontraron productos que coincidan con los filtros.
                   </td>
                 </tr>
@@ -462,6 +489,7 @@ export function Inventory() {
                 const isEditing = editingRowId === product.id;
                 const hasVariants = product.variants && product.variants.length > 0;
                 const isExpanded = expandedProducts[product.id];
+                const isChecked = product.id != null && selectedIds.includes(product.id);
 
                 return (
                   <Fragment key={product.id}>
@@ -472,6 +500,20 @@ export function Inventory() {
                         isEditing ? "bg-emerald-50/30" : ""
                       )}
                     >
+                      <td className="pl-4 pr-2 py-4">
+                        {product.id != null && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Seleccionar ${product.name}`}
+                            checked={isChecked}
+                            onChange={(e) => {
+                              const pid = product.id!;
+                              setSelectedIds(prev => e.target.checked ? [...prev, pid] : prev.filter(x => x !== pid));
+                            }}
+                            className="w-4 h-4 accent-brand rounded cursor-pointer"
+                          />
+                        )}
+                      </td>
                       <td className="px-6 py-4">
                          <div className="flex items-center gap-3">
                            {hasVariants ? (
@@ -688,6 +730,7 @@ export function Inventory() {
                             isVarEditing ? "bg-emerald-50/30" : ""
                           )}
                         >
+                             <td className="pl-4 pr-2 py-3"></td>
                              <td className="px-6 py-3 pl-16">
                                 <div className="flex items-center gap-3">
                                   <div className="w-2 h-2 rounded-full bg-slate-300"></div>
@@ -866,6 +909,18 @@ export function Inventory() {
       {/* Create Product Modal */}
       {isPurchaseListOpen && (
         <PurchaseListModal products={products} threshold={lowStockThreshold} onClose={() => setIsPurchaseListOpen(false)} />
+      )}
+
+      {isBulkCostOpen && (
+        <BulkCostModal
+          isOpen={isBulkCostOpen}
+          onClose={() => setIsBulkCostOpen(false)}
+          products={products}
+          categories={allCategories}
+          selectedIds={selectedIds}
+          updateProduct={updateProduct}
+          onApplied={() => setSelectedIds([])}
+        />
       )}
 
       {isCreateModalOpen && (

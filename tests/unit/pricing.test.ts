@@ -35,6 +35,7 @@ describe('medios de pago en el cierre de caja', () => {
 import {
   buildPurchaseList,
   isLowStock,
+  planBulkCostAdjustment,
   readLowStockThreshold,
   saveLowStockThreshold,
   subscribeLowStockThreshold,
@@ -64,5 +65,30 @@ describe('stock mínimo y compra sugerida', () => {
     expect(readLowStockThreshold()).toBe(12);
     expect(observed).toBe(12);
     unsub();
+  });
+
+  it('calcula aumento porcentual de costo para todos, por categoría, o por selección + recetas', () => {
+    const products: any[] = [
+      { id: 1, name: 'Lata IPA', category: 'Latas', cost: 100 },
+      { id: 2, name: 'Jugo', category: 'Jugos', cost: 200 },
+      { id: 3, name: 'Sin Costo', category: 'Latas', cost: 0 },
+      { id: 4, name: 'Jarra Mix', category: 'Tragos', cost: 200, recipe: [{ ingredientId: 1, name: 'Lata IPA', quantity: 2, unit: 'Unidades' }] },
+    ];
+
+    const byCat = planBulkCostAdjustment(products, 25, { type: 'category', category: 'Latas' });
+    expect(byCat.zeroCostSkipped).toBe(1);
+    expect(byCat.changes).toEqual([
+      { id: 1, name: 'Lata IPA', category: 'Latas', oldCost: 100, newCost: 125 },
+      { id: 4, name: 'Jarra Mix', category: 'Tragos', oldCost: 200, newCost: 250, viaRecipe: true },
+    ]);
+
+    const byIds = planBulkCostAdjustment(products, 10, { type: 'ids', ids: [2] });
+    expect(byIds.changes).toEqual([
+      { id: 2, name: 'Jugo', category: 'Jugos', oldCost: 200, newCost: 220 },
+    ]);
+
+    const allNoRecalc = planBulkCostAdjustment(products, 10, { type: 'all' }, { recalculateRecipes: false });
+    expect(allNoRecalc.recipeSkipped).toBe(1);
+    expect(allNoRecalc.changes.map(c => c.id)).toEqual([1, 2]);
   });
 });
