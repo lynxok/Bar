@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation } from "react-router-dom";
-import { isLowStock, readLowStockThreshold } from '../lib/stock';
+import { isLowStock, readLowStockThreshold, subscribeLowStockThreshold } from '../lib/stock';
 import { logout, getStoredUser, isSuperadminRole, isAdminRole } from '../lib/auth';
 import { useBusiness } from "../contexts/BusinessContext";
 import { NotificationService } from "../lib/NotificationService";
@@ -67,8 +67,10 @@ export function Layout() {
   const { clientOrders, clientOrdersLoaded, approveClientOrder, rejectClientOrder, products, messages, comandas, comandasLoaded } = useStore();
   const [isChatOpen, setIsChatOpen] = useState(false);
   const unreadChatCount = messages.filter(m => m.status === 'sent').length;
+  const [lowStockThreshold, setLowStockThreshold] = useState(() => readLowStockThreshold());
+  useEffect(() => subscribeLowStockThreshold(setLowStockThreshold), []);
   // Alerta global de stock bajo (antes solo se actualizaba al abrir Inventario)
-  const lowStockCount = products.filter(p => isLowStock(p, readLowStockThreshold())).length;
+  const lowStockCount = products.filter(p => isLowStock(p, lowStockThreshold)).length;
   const seenQrIdsRef = useRef<Set<number> | null>(null);
   const seenReadyComandaIdsRef = useRef<Set<number> | null>(null);
   

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search, X, ChefHat, Wallet, Plus, Minus, Smartphone, Flame, AlertTriangle, Beer } from 'lucide-react';
 import { MugFillModal } from '../../components/mugs/MugFillModal';
 import { cn } from '../../lib/utils';
 import { formatMoney } from '../../lib/format';
+import { isLowStock as checkLowStock, readLowStockThreshold, subscribeLowStockThreshold } from '../../lib/stock';
 import type { OrderItem } from '../../contexts/StoreContext';
 
 interface OrderPanelProps {
@@ -33,6 +34,9 @@ export function OrderPanel({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [mugFillOpen, setMugFillOpen] = useState(false);
+  const [lowStockThreshold, setLowStockThreshold] = useState(() => readLowStockThreshold());
+
+  useEffect(() => subscribeLowStockThreshold(setLowStockThreshold), []);
 
   const categories = ['Todos', ...Array.from(new Set(menuItems.map(i => i.category || 'Otros')))];
 
@@ -120,7 +124,7 @@ export function OrderPanel({
               </div>
             ) : (
               filteredItems.map(item => {
-                const isLowStock = item.stock !== undefined && item.stock <= (item.minStock || 3) && item.stock > 0;
+                const isLowStock = item.stock !== undefined && item.stock > 0 && checkLowStock(item, lowStockThreshold);
                 const isOutOfStock = item.stock !== undefined && item.stock <= 0;
                 const isPopular = item.prepCount && item.prepCount >= 5;
 

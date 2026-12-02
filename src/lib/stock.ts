@@ -2,6 +2,7 @@
 import type { Product } from '../db/database';
 
 export const LOW_STOCK_KEY = 'bar_lowStockThreshold';
+const LOW_STOCK_EVENT = 'lynx-low-stock-threshold-changed';
 
 export function readLowStockThreshold(): number {
   try {
@@ -12,7 +13,24 @@ export function readLowStockThreshold(): number {
 }
 
 export function saveLowStockThreshold(n: number) {
-  try { localStorage.setItem(LOW_STOCK_KEY, String(Math.max(0, n))); } catch { /* sin storage */ }
+  const clean = Math.max(0, Number(n) || 0);
+  try {
+    localStorage.setItem(LOW_STOCK_KEY, String(clean));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(LOW_STOCK_EVENT, { detail: clean }));
+    }
+  } catch { /* sin storage */ }
+}
+
+export function subscribeLowStockThreshold(onChange: (n: number) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => onChange(readLowStockThreshold());
+  window.addEventListener(LOW_STOCK_EVENT, handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener(LOW_STOCK_EVENT, handler);
+    window.removeEventListener('storage', handler);
+  };
 }
 
 /** Mínimo efectivo: el del producto si está cargado, si no el umbral general. */

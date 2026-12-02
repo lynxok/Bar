@@ -51,6 +51,7 @@ export function Inventory() {
   const [newProductVariants, setNewProductVariants] = useState<{id: string, name: string, sku: string, price: number, takeawayPrice: number, stock: number}[]>([]);
   // Umbral general (para productos sin stock mínimo propio); se guarda en este dispositivo
   const [lowStockThreshold, setLowStockThresholdState] = useState(() => readLowStockThreshold());
+  const [thresholdInput, setThresholdInput] = useState(() => String(readLowStockThreshold()));
   const setLowStockThreshold = (n: number) => { setLowStockThresholdState(n); saveLowStockThreshold(n); };
   const [isPurchaseListOpen, setIsPurchaseListOpen] = useState(false);
   const [newProductMinStock, setNewProductMinStock] = useState<number | ''>('');
@@ -168,7 +169,8 @@ export function Inventory() {
     }));
   };
 
-  const uniqueCategories = Array.from(new Set(products.map(p => p.category)));
+  const uniqueCategories = Array.from(new Set(products.map(p => p.category).filter(Boolean)));
+  const allCategories = Array.from(new Set([...categories, ...uniqueCategories]));
 
   const filteredProducts = products.filter(p => {
     const isLowStock = isLowStockFn(p, lowStockThreshold);
@@ -352,7 +354,7 @@ export function Inventory() {
               className="bg-white dark:bg-dark-muted border border-slate-200 dark:border-slate-700 rounded-md text-body-md px-3 py-1.5 focus:ring-brand outline-none text-slate-900 dark:text-zinc-100"
             >
               <option>Todas las Categorías</option>
-              {categories.map(cat => (
+              {allCategories.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>
@@ -398,12 +400,26 @@ export function Inventory() {
             </select>
           </div>
           <div className="flex items-center gap-2 ml-4">
-            <span className="font-label-caps text-label-caps text-slate-500 dark:text-zinc-400">ALERTA BAJO STOCK:</span>
+            <span className="font-label-caps text-label-caps text-slate-500 dark:text-zinc-400" title="Aplica a los artículos que no tienen un mínimo propio">MÍNIMO GENERAL:</span>
             <input 
               type="number" 
               min="0" 
-              value={lowStockThreshold} 
-              onChange={(e) => setLowStockThreshold(Number(e.target.value))}
+              aria-label="Stock mínimo general"
+              value={thresholdInput} 
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => {
+                const v = e.target.value;
+                setThresholdInput(v);
+                if (v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 0) {
+                  setLowStockThreshold(Number(v));
+                }
+              }}
+              onBlur={() => {
+                const n = Number(thresholdInput);
+                if (thresholdInput.trim() === '' || Number.isNaN(n) || n < 0) {
+                  setThresholdInput(String(lowStockThreshold));
+                }
+              }}
               className="bg-white dark:bg-dark-muted border border-slate-200 dark:border-slate-700 rounded-md text-body-md w-20 px-3 py-1.5 focus:ring-brand outline-none text-slate-900 dark:text-zinc-100"
             />
             <button
@@ -519,17 +535,21 @@ export function Inventory() {
                           <div className="flex items-center justify-end gap-1">
                             <input 
                               type="number" 
+                              aria-label={`Stock de ${product.name}`}
                               value={editForm.stock} 
                               onChange={(e) => setEditForm(prev => ({ ...prev, stock: Number(e.target.value) }))}
                               className="w-16 bg-white border border-brand/40 text-slate-800 px-1.5 py-1 rounded text-sm focus:ring-2 focus:ring-brand outline-none text-right font-medium dark:bg-[var(--bg-surface)] dark:text-zinc-100" 
                             />
                             <input
                               type="number"
-                              title="Stock mínimo (vacío = umbral general)"
-                              placeholder="mín"
+                              min={0}
+                              aria-label={`Stock mínimo de ${product.name}`}
+                              title={`Stock mínimo particular (vacío = usar mínimo general ${lowStockThreshold})`}
+                              placeholder={`gral ${lowStockThreshold}`}
                               value={editForm.minStock}
+                              onFocus={(e) => e.target.select()}
                               onChange={(e) => setEditForm(prev => ({ ...prev, minStock: e.target.value === '' ? '' : Number(e.target.value) }))}
-                              className="w-14 bg-amber-50 border border-amber-300 text-slate-800 px-1.5 py-1 rounded text-sm outline-none text-right font-medium dark:text-zinc-100"
+                              className="w-16 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700 text-slate-800 px-1.5 py-1 rounded text-sm outline-none text-right font-medium dark:text-zinc-100"
                             />
                             <input 
                               type="text" 
@@ -539,9 +559,18 @@ export function Inventory() {
                             />
                           </div>
                         ) : (
-                          <span className={cn("font-body-md", isLowStock && !isEditing ? "text-error font-bold dark:text-rose-300" : "text-on-surface font-medium")}>
-                            {product.stock} {product.unit}
-                          </span>
+                          <div>
+                            <span className={cn("font-body-md", isLowStock && !isEditing ? "text-error font-bold dark:text-rose-300" : "text-on-surface font-medium")}>
+                              {product.stock} {product.unit}
+                            </span>
+                            <div className="text-[11px] text-slate-400 dark:text-zinc-400">
+                              {product.minStock != null ? (
+                                <span className="text-amber-700 dark:text-amber-300 font-semibold">Mín. propio: {product.minStock}</span>
+                              ) : (
+                                <span>Mín: {lowStockThreshold} (general)</span>
+                              )}
+                            </div>
+                          </div>
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
@@ -647,7 +676,7 @@ export function Inventory() {
                     
                     {/* Render Variants if expanded */}
                     {hasVariants && isExpanded && product.variants?.map(variant => {
-                      const isVarLowStock = variant.stock < lowStockThreshold;
+                      const isVarLowStock = isLowStockFn({ stock: variant.stock, minStock: product.minStock }, lowStockThreshold);
                       const isVarEditing = editingRowId === variant.id;
                       
                       return (
@@ -938,7 +967,7 @@ export function Inventory() {
                           onChange={(e) => setNewProductCategory(e.target.value)}
                           className="w-full bg-slate-50 border border-slate-200 text-slate-800 px-4 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-brand outline-none font-medium appearance-none dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100"
                         >
-                          {categories.map((cat, idx) => (
+                          {allCategories.map((cat, idx) => (
                             <option key={idx} value={cat}>{cat}</option>
                           ))}
                         </select>
@@ -1155,7 +1184,7 @@ export function Inventory() {
                             onChange={(e) => setNewProductStock(Number(e.target.value))}
                             className="w-full bg-slate-50 border border-slate-200 text-slate-800 px-4 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-brand outline-none font-medium dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100" 
                           />
-                          <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 mt-3 dark:text-zinc-400">Stock mínimo (alerta)</label>
+                          <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 mt-3 dark:text-zinc-400">Stock mínimo particular (vacío = general)</label>
                           <input
                             type="number"
                             placeholder={`General: ${lowStockThreshold}`}

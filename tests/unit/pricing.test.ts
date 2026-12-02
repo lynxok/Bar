@@ -32,7 +32,14 @@ describe('medios de pago en el cierre de caja', () => {
   });
 });
 
-import { buildPurchaseList, isLowStock, suggestedQty } from '../../src/lib/stock';
+import {
+  buildPurchaseList,
+  isLowStock,
+  readLowStockThreshold,
+  saveLowStockThreshold,
+  subscribeLowStockThreshold,
+  suggestedQty,
+} from '../../src/lib/stock';
 
 describe('stock mínimo y compra sugerida', () => {
   it('usa el mínimo propio del producto y, si no tiene, el umbral general', () => {
@@ -48,5 +55,14 @@ describe('stock mínimo y compra sugerida', () => {
       { id: 2, name: 'Vino', category: 'Bebidas', unit: 'u', stock: 50, cost: 10 } as any,
     ], 5);
     expect(list).toEqual([expect.objectContaining({ name: 'Harina', qty: 9, subtotal: 900 })]);
+  });
+
+  it('notifica al cambiar el mínimo general', () => {
+    let observed = 0;
+    const unsub = subscribeLowStockThreshold(n => { observed = n; });
+    saveLowStockThreshold(12);
+    expect(readLowStockThreshold()).toBe(12);
+    expect(observed).toBe(12);
+    unsub();
   });
 });
