@@ -9,4 +9,8 @@ coverage/
 
 dist_electron/
 
+*.db
+*.sqlite
+*.sqlite3
+
 tests/e2e/shots/

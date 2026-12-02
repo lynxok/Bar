@@ -12,6 +12,7 @@ const INVOKE = [
   'printer-config-get', 'printer-config-set', 'printers-list', 'print-lines',
   'mp-status', 'mp-set-token', 'mp-clear', 'mp-create-qr', 'mp-check',
   'backup-write', 'backup-list', 'backup-read', 'backup-export', 'backup-import-dialog', 'backup-open-folder', 'backup-mirror-get', 'backup-mirror-choose', 'backup-mirror-clear',
+  'importers-list', 'importers-inspect-dialog',
 ];
 const ON = ['db-request', 'update-available', 'update-not-available', 'download-progress', 'update-downloaded', 'update-error'];
 

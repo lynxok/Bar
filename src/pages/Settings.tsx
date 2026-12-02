@@ -10,8 +10,10 @@ import { LoggerService } from "../lib/LoggerService";
 import QRCode from "qrcode";
 import InvoiceDesignSettings from "../components/InvoiceDesignSettings";
 import { BackupPanel } from "../components/BackupPanel";
+import { LegacyImportPanel } from "../components/LegacyImportPanel";
 import { PrinterSettings } from "../components/PrinterSettings";
 import { MercadoPagoSettings } from "../components/payments/MercadoPagoSettings";
+import { getStoredUser, isAdminRole } from "../lib/auth";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
@@ -21,6 +23,7 @@ export function Settings() {
   const { users, addUser, updateUser, deleteUser } = useStore();
   const { showToast, confirm } = useToast();
   const [tempName, setTempName] = useState(businessName);
+  useEffect(() => { setTempName(businessName); }, [businessName]);
   const [tempTax, setTempTax] = useState(taxRate);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
@@ -562,6 +565,7 @@ export function Settings() {
       {activeTab === 'updates' && (
         <div className="space-y-8 animate-in fade-in duration-200">
           <CloudSyncPanel />
+          {isElectron && isAdminRole(getStoredUser()?.role) && <LegacyImportPanel />}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* System Updates Section */}
             <div className="bg-white dark:bg-dark-card rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">

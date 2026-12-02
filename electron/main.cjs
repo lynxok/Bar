@@ -1305,6 +1305,26 @@ ipcMain.handle('backup-open-folder', async (event) => {
   return shell.openPath(ensureBackupDir());
 });
 
+// ---------- Importadores de sistemas POS anteriores (solo PC principal, solo lectura) ----------
+const { listImporters, getImporter, inspectImportFile } = require('./importers/index.cjs');
+
+ipcMain.handle('importers-list', async (event) => {
+  assertMainWindow(event);
+  return listImporters();
+});
+
+ipcMain.handle('importers-inspect-dialog', async (event, importerId) => {
+  assertMainWindow(event);
+  const imp = getImporter(importerId);
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: `Seleccionar base de datos de ${imp.name}`,
+    properties: ['openFile'],
+    filters: [{ name: `Base de datos ${imp.name}`, extensions: imp.extensions }],
+  });
+  if (canceled || !filePaths || !filePaths[0]) return null;
+  return inspectImportFile(imp.id, filePaths[0]);
+});
+
 // ---------- URL accesible desde otros dispositivos (QR de mesas, conexión de mozos) ----------
 // Prioridad: túnel ngrok activo > IP de la red local. Nunca "localhost", que en el
 // celular del cliente apunta al propio celular.
