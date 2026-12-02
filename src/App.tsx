@@ -1,6 +1,7 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { useState, useEffect, lazy, Suspense } from 'react';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { startSyncService, stopSyncService } from './services/syncService';
 import { runAutoBackupIfNeeded } from './lib/backup';
 import { startCloudSync, stopCloudSync } from './lib/cloud/cloudSync';
@@ -35,6 +36,7 @@ const Mugs = lazy(() => import('./pages/Mugs'));
 const ScreenLoader = () => <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />;
 
 export default function App() {
+  const location = useLocation();
   const isClientRoute = isPublicClientRoute();
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(() => getStoredUser());
   const [checkingSession, setCheckingSession] = useState(!isClientRoute && !!getStoredUser());
@@ -89,6 +91,7 @@ export default function App() {
   const isWaiter = currentUser?.role?.toLowerCase() === 'mozo';
 
   return (
+    <ErrorBoundary resetKey={location.pathname}>
     <Suspense fallback={<ScreenLoader />}>
     <Routes>
       {isWaiter ? (
@@ -124,5 +127,6 @@ export default function App() {
       <Route path="cliente/:tableId" element={<ClientSummary />} />
     </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }
