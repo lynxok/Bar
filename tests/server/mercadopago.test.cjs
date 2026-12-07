@@ -43,6 +43,11 @@ const fakeFetch = async (url, opts = {}) => {
   payments = [{ id: 101, status: 'approved', transaction_amount: 1234.57 }];
   const c = await mp.check({ reference: 'LYNX-T5-abc123', amount: 1234.57 });
   ok(c.status === 'approved' && c.paymentId === '101', 'pago aprobado conciliado');
+
+  const mpNoSafe = createMercadoPago({ userDataPath: os.tmpdir(), safeStorage: { isEncryptionAvailable: () => false }, fetchImpl: async () => ({ ok: true, json: async () => ({ id: 1, nickname: 'test' }) }) });
+  err = null; try { await mpNoSafe.setToken('APP_USR-1234567890-123456-abcdef'); } catch (e) { err = e; }
+  ok(err && /safeStorage/i.test(err.message), 'sin safeStorage rechaza guardar token en claro');
+
   console.log(`\n${pass} OK, ${fail} fallidos`);
   process.exit(fail ? 1 : 0);
 })();

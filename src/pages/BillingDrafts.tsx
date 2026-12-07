@@ -103,12 +103,22 @@ export function BillingDrafts() {
     setIsProcessing(true);
 
     try {
-      const isElectron = !!getIpc();
-      const savedSettingsRaw = localStorage.getItem('bar_arca_settings');
-      const arcaSettings = savedSettingsRaw ? JSON.parse(savedSettingsRaw) : null;
+      const ipc = getIpc();
+      let arcaSettings: any = null;
+      if (ipc) {
+        const res = await ipc.invoke('arca-get-settings');
+        arcaSettings = res?.settings || null;
+        if (!arcaSettings) {
+          const legacyRaw = localStorage.getItem('bar_arca_settings');
+          if (legacyRaw) {
+            arcaSettings = JSON.parse(legacyRaw);
+            await ipc.invoke('arca-save-settings', arcaSettings);
+            localStorage.removeItem('bar_arca_settings');
+          }
+        }
+      }
 
-      if (isElectron && arcaSettings && arcaSettings.cuit) {
-        const ipc = getIpc()!;
+      if (ipc && arcaSettings && arcaSettings.cuit) {
         
         const totalAmount = selectedIds.reduce((sum, id) => {
           const draft = billingDrafts.find(d => d.id === id);
@@ -201,12 +211,22 @@ export function BillingDrafts() {
 
   const handleRegeneratePDF = async (draft: BillingDraft) => {
     try {
-      const isElectron = !!getIpc();
-      const savedSettingsRaw = localStorage.getItem('bar_arca_settings');
-      const arcaSettings = savedSettingsRaw ? JSON.parse(savedSettingsRaw) : null;
+      const ipc = getIpc();
+      let arcaSettings: any = null;
+      if (ipc) {
+        const res = await ipc.invoke('arca-get-settings');
+        arcaSettings = res?.settings || null;
+        if (!arcaSettings) {
+          const legacyRaw = localStorage.getItem('bar_arca_settings');
+          if (legacyRaw) {
+            arcaSettings = JSON.parse(legacyRaw);
+            await ipc.invoke('arca-save-settings', arcaSettings);
+            localStorage.removeItem('bar_arca_settings');
+          }
+        }
+      }
 
-      if (isElectron && arcaSettings) {
-        const ipc = getIpc()!;
+      if (ipc && arcaSettings) {
         const res = await ipc.invoke('arca-regenerate-pdf', {
           draft,
           settings: {

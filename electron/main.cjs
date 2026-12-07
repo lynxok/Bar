@@ -16,6 +16,31 @@ const {
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const userDataPath = app.getPath('userData');
+
+const MAIN_LOG_MAX_BYTES = 5 * 1024 * 1024;
+function writeMainLog(level, errOrMsg) {
+  try {
+    const logDir = path.join(userDataPath, 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'main.log');
+    try {
+      const st = fs.statSync(logFile);
+      if (st.size >= MAIN_LOG_MAX_BYTES) {
+        fs.renameSync(logFile, path.join(logDir, 'main.log.1'));
+      }
+    } catch {}
+    const detail = errOrMsg instanceof Error ? (errOrMsg.stack || errOrMsg.message) : String(errOrMsg);
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] [${level}] ${detail}\n`);
+  } catch {}
+}
+process.on('uncaughtException', (err) => {
+  writeMainLog('uncaughtException', err);
+  console.error('[main] uncaughtException:', err);
+});
+process.on('unhandledRejection', (reason) => {
+  writeMainLog('unhandledRejection', reason);
+  console.error('[main] unhandledRejection:', reason);
+});
 // Permite reproducir alertas sonoras (Web Audio) en monitores KDS/Caja sin requerir clic previo.
 if (app && app.commandLine && typeof app.commandLine.appendSwitch === 'function') {
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -192,6 +217,7 @@ function validTableKey(table, key) {
 const QR_KEY_ERROR = 'QR de mesa inválido o vencido. Pedile al mozo el QR actualizado.';
 
 expressApp.get('/api/public/menu', async (req, res) => {
+  if (!publicLimiter(clientIp(req))) return res.status(429).json({ error: 'Demasiadas solicitudes. Esperá un momento.' });
   try {
     const products = await rendererQuery({ table: 'products', method: 'GET' });
     res.json((products || [])
@@ -205,6 +231,9 @@ expressApp.get('/api/public/menu', async (req, res) => {
 });
 
 expressApp.get('/api/public/table/:id', async (req, res) => {
+  if (!publicLimiter(`${clientIp(req)}|${String(req.params.id).slice(0, 64)}`)) {
+    return res.status(429).json({ error: 'Demasiadas solicitudes. Esperá un momento.' });
+  }
   try {
     const table = await rendererQuery({ table: 'salonTables', id: req.params.id, method: 'GET' });
     if (!table) return res.status(404).json({ error: 'Mesa no encontrada' });
@@ -234,7 +263,7 @@ expressApp.post('/api/public/client-orders', async (req, res) => {
   }
   try {
     if (typeof tableId !== 'string' || tableId.length > 64) return res.status(400).json({ error: 'Mesa inválida' });
-    if (typeof customerId !== 'string' || !customerId || customerId.length > 64) return res.status(400).json({ error: 'Comensal inválido' });
+    if (typeof customerId !== 'string' || !/^[A-Za-z0-9_.:-]{1,64}$/.test(customerId)) return res.status(400).json({ error: 'Comensal inválido' });
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) return res.status(400).json({ error: 'Pedido vacío o demasiado grande' });
 
     const table = await rendererQuery({ table: 'salonTables', id: tableId, method: 'GET' });
@@ -890,7 +919,42 @@ async function generatePDF(templateData, savePath) {
 
 // IPC Handlers for ARCA
 
+ipcMain.handle('arca-get-settings', async (event) => {
+  assertMainWindow(event);
+  try {
+    const file = path.join(userDataPath, 'arca-settings.json');
+    if (!fs.existsSync(file)) return { success: true, settings: null };
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!raw || !raw.enc) return { success: true, settings: null };
+    const { safeStorage } = require('electron');
+    if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+      return { success: false, error: 'Cifrado seguro (safeStorage) no disponible' };
+    }
+    const decrypted = safeStorage.decryptString(Buffer.from(raw.enc, 'base64'));
+    return { success: true, settings: JSON.parse(decrypted) };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
+ipcMain.handle('arca-save-settings', async (event, settings) => {
+  assertMainWindow(event);
+  try {
+    const { safeStorage } = require('electron');
+    if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+      return { success: false, error: 'Cifrado seguro (safeStorage) no disponible' };
+    }
+    const file = path.join(userDataPath, 'arca-settings.json');
+    const enc = safeStorage.encryptString(JSON.stringify(settings || {})).toString('base64');
+    fs.writeFileSync(file, JSON.stringify({ enc }), { mode: 0o600 });
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
 ipcMain.handle('arca-test-connection', async (event, settings) => {
+  assertMainWindow(event);
   try {
     const afip = getAfipInstance(settings.arcaInfo);
     const status = await afip.electronicBillingService.getServerStatus();
@@ -942,6 +1006,7 @@ ipcMain.handle('arca-test-connection', async (event, settings) => {
 });
 
 ipcMain.handle('arca-generate-csr', async (event, { cuit, name }) => {
+  assertMainWindow(event);
   try {
     if (!cuit) throw new Error('El CUIT es obligatorio para generar el pedido (CSR)');
     
@@ -984,6 +1049,7 @@ ipcMain.handle('arca-generate-csr', async (event, { cuit, name }) => {
 });
 
 ipcMain.handle('arca-generate-invoice', async (event, { settings, client, amount, concept }) => {
+  assertMainWindow(event);
   try {
     const afip = getAfipInstance(settings.arcaInfo);
     const pv = settings.arcaInfo.puntoVenta || 2;
@@ -1105,6 +1171,7 @@ ipcMain.handle('arca-generate-invoice', async (event, { settings, client, amount
 });
 
 ipcMain.handle('arca-regenerate-pdf', async (event, { draft, settings }) => {
+  assertMainWindow(event);
   try {
     const folder = settings.invoicePath || path.join(userDataPath, 'facturas');
     if (!fs.existsSync(folder)) fs.mkdirSync(folder, { recursive: true });
@@ -1360,10 +1427,12 @@ ipcMain.handle('mp-check', async (event, args) => { assertMainWindow(event); ret
 
 // Para celulares/tablets (mozos y caja): el token nunca sale de la PC principal
 expressApp.post('/api/mp/qr', requireAuth, async (req, res) => {
+  if (normalizeRole(req.user && req.user.role) === 'cocinero') return res.status(403).json({ error: 'Sin permiso para operar Mercado Pago' });
   if (!mpLimiter(req.token)) return res.status(429).json({ error: 'Demasiadas solicitudes' });
   try { res.json(await mercadoPago.createQr(req.body || {})); } catch (e) { sendError(res, e); }
 });
 expressApp.get('/api/mp/check/:reference', requireAuth, async (req, res) => {
+  if (normalizeRole(req.user && req.user.role) === 'cocinero') return res.status(403).json({ error: 'Sin permiso para operar Mercado Pago' });
   if (!mpLimiter(req.token)) return res.status(429).json({ error: 'Demasiadas solicitudes' });
   try { res.json(await mercadoPago.check({ reference: req.params.reference, amount: Number(req.query.amount) || 0 })); } catch (e) { sendError(res, e); }
 });

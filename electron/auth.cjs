@@ -165,7 +165,14 @@ function createRateLimiter(max, windowMs) {
     if (arr.length >= max) { hits.set(key, arr); return false; }
     arr.push(now);
     hits.set(key, arr);
-    if (hits.size > 5000) hits.clear();
+    if (hits.size > 5000) {
+      for (const [k, v] of hits) {
+        const fresh = v.filter(t => now - t < windowMs);
+        if (fresh.length) hits.set(k, fresh);
+        else hits.delete(k);
+      }
+      if (hits.size > 5000) hits.clear();
+    }
     return true;
   };
 }
@@ -203,7 +210,7 @@ function validateWrite({ role, table, method, body, current, loyaltyConfig }) {
   const m = String(method).toUpperCase();
   const b = body || {};
 
-  if (table === 'orders' && m === 'POST') {
+  if (table === 'orders' && (m === 'POST' || m === 'PUT' || m === 'PATCH')) {
     const pct = Number(b.discountPct) || 0;
     const max = discountLimitFor(r, loyaltyConfig && loyaltyConfig.staffDiscountLimits);
     if (pct > max) return `Descuento de ${pct}% supera el tope del rol (${max}%)`;

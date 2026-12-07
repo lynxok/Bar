@@ -119,6 +119,10 @@ const req = async (p, { method = 'GET', token, body } = {}) => {
   for (let i = 0; i < 11; i++) last = await req('/api/auth/login', { method: 'POST', body: { name: 'Admin', password: 'mal' } });
   ok(last.s === 429, 'fuerza bruta -> 429');
 
+  const { validateWrite } = require('../../electron/auth.cjs');
+  ok(!!validateWrite({ role: 'mozo', table: 'orders', method: 'PUT', body: { discountPct: 50 } }), 'PUT orders con descuento excedido rechazado');
+  ok(!!validateWrite({ role: 'mozo', table: 'orders', method: 'PATCH', body: { discountPct: 50 } }), 'PATCH orders con descuento excedido rechazado');
+
   console.log(`\n${pass} OK, ${fail} fallidos`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

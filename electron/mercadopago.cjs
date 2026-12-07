@@ -19,7 +19,7 @@ function createMercadoPago({ userDataPath, safeStorage, fetchImpl }) {
     if (c.tokenEnc && safeStorage && safeStorage.isEncryptionAvailable()) {
       return safeStorage.decryptString(Buffer.from(c.tokenEnc, 'base64'));
     }
-    return c.tokenPlain || null;
+    return null;
   }
 
   async function call(method, urlPath, body, idempotencyKey) {
@@ -49,9 +49,13 @@ function createMercadoPago({ userDataPath, safeStorage, fetchImpl }) {
       const res = await doFetch(`${API}/users/me`, { headers: { Authorization: `Bearer ${t}` } });
       const me = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(me.message || 'Mercado Pago rechazó el token');
-      const c = { nickname: me.nickname || String(me.id || '') };
-      if (safeStorage && safeStorage.isEncryptionAvailable()) c.tokenEnc = safeStorage.encryptString(t).toString('base64');
-      else c.tokenPlain = t;
+      if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+        throw new Error('El cifrado seguro del sistema (safeStorage) no está disponible. No se puede guardar el token de Mercado Pago sin cifrar.');
+      }
+      const c = {
+        nickname: me.nickname || String(me.id || ''),
+        tokenEnc: safeStorage.encryptString(t).toString('base64'),
+      };
       writeConfig(c);
       return { configured: true, nickname: c.nickname, encrypted: !!c.tokenEnc };
     },
