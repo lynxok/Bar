@@ -88,7 +88,7 @@ export class LoggerService {
   static exportLogsCSV(logs: Record<string, any>[]): string {
     if (!logs.length) return '';
     const headers = Array.from(
-      logs.reduce((set, row) => {
+      logs.reduce<Set<string>>((set, row) => {
         Object.keys(row).forEach((k) => set.add(k));
         return set;
       }, new Set<string>())

@@ -177,7 +177,7 @@ export function BillingDrafts() {
           filePath: undefined
         });
         
-        if (isElectron) {
+        if (Boolean(getIpc())) {
           showToast("Configurá datos ARCA/AFIP en Configuración. CAE de simulación generado.", "info");
         } else {
           showToast("Borradores facturados correctamente.", "success");
