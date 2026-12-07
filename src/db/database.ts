@@ -371,6 +371,7 @@ export interface OutboxEntry {
   createdAt: string;
   attempts: number;
   lastError?: string;
+  failedAt?: string;
 }
 
 export class BarDatabase extends Dexie {
@@ -468,6 +469,12 @@ export class BarDatabase extends Dexie {
       mugs: '++id, &code, customerDni, status, lockerId, updatedAt',
       lockers: '++id, &label, status, customerDni, updatedAt',
       mugFills: '++id, mugId, ownerDni, timestamp, updatedAt'
+    });
+
+    // v14: índice compuesto en tombstones y estado fallido en outbox
+    this.version(14).stores({
+      tombstones: '++id, table, deletedAt, [table+deletedAt]',
+      outbox: '++id, table, createdAt, failedAt'
     });
   }
 }
@@ -620,9 +627,21 @@ export function onOutboxChange(fn: OutboxListener) {
 }
 const emitOutbox = async () => {
   if (outboxListeners.size === 0) return;
-  const n = await Dexie.ignoreTransaction(() => db.outbox.count());
+  const n = await Dexie.ignoreTransaction(() => db.outbox.filter(e => !e.failedAt).count());
   outboxListeners.forEach(fn => fn(n));
 };
+
+/** Reintenta todas las entradas del outbox marcadas como fallidas */
+export async function retryFailedOutbox(): Promise<void> {
+  await Dexie.ignoreTransaction(() =>
+    db.outbox.filter(e => !!e.failedAt).modify((e: OutboxEntry) => {
+      delete e.failedAt;
+      e.attempts = 0;
+    })
+  );
+  await emitOutbox();
+  return flushOutbox();
+}
 
 /** Claves con cambios todavía no confirmados por el host (la sync no debe pisarlas) */
 export async function getPendingKeys(table: string): Promise<Set<any>> {
@@ -655,7 +674,7 @@ export function flushOutbox(): Promise<void> {
   flushing = (async () => {
     try {
       while (true) {
-        const entry = await db.outbox.orderBy('id').first();
+        const entry = await db.outbox.orderBy('id').filter(e => !e.failedAt).first();
         if (!entry) break;
         const localTable = (db as any)[entry.table];
         const path = entry.method === 'POST' || entry.key === null || entry.key === undefined
@@ -674,16 +693,23 @@ export function flushOutbox(): Promise<void> {
         } catch (err: any) {
           const status = err?.status;
           if (status && status >= 400 && status < 500 && ![401, 408, 429].includes(status)) {
-            // Rechazo definitivo (permisos/validación): se descarta para no bloquear la cola
+            // Rechazo definitivo (permisos/validación): se marca como fallido persistente para no bloquear la cola
             console.error(`Cambio rechazado por el host (${entry.method} ${entry.table}):`, err.message);
-            await db.outbox.delete(entry.id!);
+            await db.outbox.update(entry.id!, {
+              failedAt: new Date().toISOString(),
+              lastError: String(err?.message || err),
+            });
             continue;
           }
           const attempts = (entry.attempts || 0) + 1;
           if (status && status >= 500 && attempts >= 10) {
-            // El host responde pero falla siempre con este cambio: se descarta para no trabar la cola
-            console.error(`Cambio descartado tras ${attempts} errores del host (${entry.method} ${entry.table}):`, err.message);
-            await db.outbox.delete(entry.id!);
+            // El host responde pero falla siempre con este cambio: se marca como fallido persistente
+            console.error(`Cambio marcado como fallido tras ${attempts} errores del host (${entry.method} ${entry.table}):`, err.message);
+            await db.outbox.update(entry.id!, {
+              attempts,
+              failedAt: new Date().toISOString(),
+              lastError: String(err?.message || err),
+            });
             continue;
           }
           await db.outbox.update(entry.id!, { attempts, lastError: String(err?.message || err) });
