@@ -8,10 +8,11 @@ import { TableTile } from './tablemap/TableTile';
 import { OrderPanel } from './tablemap/OrderPanel';
 import { FloorEditorToolbar } from './tablemap/FloorEditorToolbar';
 import { TableQrModal } from './tablemap/TableQrModal';
+import { MugFillModal } from '../components/mugs/MugFillModal';
 import { 
   X, Plus, Minus, Save, Trash2, Layout, Users, RotateCw,
   ZoomIn, ZoomOut, Maximize2, Wallet, CreditCard, ArrowRightLeft,
-  User, ArrowRight, ChefHat, Smartphone, Star, ChevronDown, Check
+  User, ArrowRight, ChefHat, Smartphone, Star, ChevronDown, Check, Beer
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { detectNewIds, formatComandaTable, getComandaItemSets, getReadyComandas } from "../lib/comandas";
@@ -33,6 +34,7 @@ export function TableMap() {
   const { showToast, confirm } = useToast();
 
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [isMugFillOpen, setIsMugFillOpen] = useState(false);
   const [isMobileOrdersOpen, setIsMobileOrdersOpen] = useState(false);
   const [isReadyComandasOpen, setIsReadyComandasOpen] = useState(false);
   const [deliveringComandaId, setDeliveringComandaId] = useState<number | null>(null);
@@ -1343,24 +1345,41 @@ export function TableMap() {
 
       {/* Order Panel Modal */}
       {selectedTableId && (
-        <OrderPanel
-          tableId={selectedTableId}
-          orderItems={orderItems}
-          menuItems={menuItems}
-          total={total}
-          onClose={() => setSelectedTableId(null)}
-          onAddItem={handleAddItem}
-          onRemoveItem={handleRemoveItem}
-          onSendToKitchen={async () => {
-            const tableId = selectedTableId!;
-            await addComanda(tableId, orderItems);
-            await updateTable(tableId, { status: 'waiting_food' });
-            showToast(`Comanda enviada a cocina (${formatComandaTable(tableId)})`, 'success');
-            setSelectedTableId(null);
-          }}
-          onOpenPayment={() => setIsPaymentModalOpen(true)}
-          onOpenQr={() => setQrModalTableId(selectedTableId)}
-        />
+        <>
+          <OrderPanel
+            tableId={selectedTableId}
+            orderItems={orderItems}
+            menuItems={menuItems}
+            total={total}
+            onClose={() => setSelectedTableId(null)}
+            onAddItem={handleAddItem}
+            onRemoveItem={handleRemoveItem}
+            onSendToKitchen={async () => {
+              const tableId = selectedTableId!;
+              await addComanda(tableId, orderItems);
+              await updateTable(tableId, { status: 'waiting_food' });
+              showToast(`Comanda enviada a cocina (${formatComandaTable(tableId)})`, 'success');
+              setSelectedTableId(null);
+            }}
+            onOpenPayment={() => setIsPaymentModalOpen(true)}
+            onOpenQr={() => setQrModalTableId(selectedTableId)}
+          />
+          <button
+            type="button"
+            onClick={() => setIsMugFillOpen(true)}
+            className="fixed bottom-6 left-6 z-[210] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-lg"
+          >
+            <Beer className="w-4 h-4" /> Recarga de Vaso
+          </button>
+          <MugFillModal
+            isOpen={isMugFillOpen}
+            onClose={() => setIsMugFillOpen(false)}
+            onAdd={(item) => {
+              updateTableOrder(selectedTableId, [...orderItems, item as OrderItem]);
+              setIsMugFillOpen(false);
+            }}
+          />
+        </>
       )}
       {/* Visual Table Merge Confirmation Modal */}
       {isMergeMode && mergeSourceId && mergeTargetId && (

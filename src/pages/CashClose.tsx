@@ -1,6 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { summarizeShift } from '../lib/payments';
+import { summarizeShift, type CashMovement } from '../lib/payments';
 import { useStore } from '../contexts/StoreContext';
+import { db } from '../db/database';
+import { getStoredUser } from '../lib/auth';
+import { voidOrder } from '../services/sales';
 import { formatMoney } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
 import { Button } from '../components/ui/Button';
@@ -19,7 +22,11 @@ import {
   FileCheck2,
   PlayCircle,
   HelpCircle,
-  Sparkles
+  Sparkles,
+  PlusCircle,
+  MinusCircle,
+  Ban,
+  Users
 } from "lucide-react";
 
 
@@ -35,8 +42,21 @@ export function CashClose() {
   const [declaredCashInput, setDeclaredCashInput] = useState('');
   const [comments, setComments] = useState('');
 
+  // State for Cash Movements (retiros/ingresos)
+  const [movementType, setMovementType] = useState<'in' | 'out'>('out');
+  const [movementAmount, setMovementAmount] = useState('');
+  const [movementReason, setMovementReason] = useState('');
+
+  // State for Void Order modal
+  const [voidTargetId, setVoidTargetId] = useState<number | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+
+  const currentUser = getStoredUser();
+  const canVoid = ['Superadmin', 'Admin', 'Encargado'].includes(currentUser?.role || '');
+
   // Shift start time derived from activeShift or defaults
   const shiftStart = activeShift ? new Date(activeShift.startTime) : null;
+  const cashMovements: CashMovement[] = ((activeShift as any)?.cashMovements as CashMovement[]) || [];
 
   // Filter orders for the current active shift
   const currentShiftOrders = useMemo(() => {
@@ -47,20 +67,21 @@ export function CashClose() {
     });
   }, [orders, shiftStart]);
 
+  const initialCash = activeShift ? activeShift.initialCash : 0;
+
   // Calculate totals
   const totals = useMemo(() => {
     // QR, billetera y Mercado Pago cuentan como digitales (no como efectivo)
-    return summarizeShift(currentShiftOrders, 0);
-  }, [currentShiftOrders]);
+    return summarizeShift(currentShiftOrders, initialCash, cashMovements);
+  }, [currentShiftOrders, initialCash, cashMovements]);
   const tips = totals.tips;
 
   const mesasPendientes = tables.filter(t => t.status !== 'available' && t.status !== 'dirty').length;
   
   const hasDeclaredCash = declaredCashInput.trim().length > 0;
   const declaredCash = parseFloat(declaredCashInput.replace(/[^0-9.-]+/g,"")) || 0;
-  const initialCash = activeShift ? activeShift.initialCash : 0;
-  // Las propinas en efectivo también quedan en la caja
-  const expectedCash = initialCash + totals.sales.cash + tips.cash;
+  // Las propinas en efectivo y movimientos de caja también afectan el efectivo esperado
+  const expectedCash = totals.expectedCash;
   const difference = hasDeclaredCash ? declaredCash - expectedCash : 0;
   const totalDeclaredAllMethods = (hasDeclaredCash ? declaredCash : 0) + totals.sales.card + totals.sales.transfer;
 
@@ -76,6 +97,50 @@ export function CashClose() {
       showToast("Turno abierto exitosamente.", "success");
     } catch (err: any) {
       showToast(err.message || "Error al abrir turno", "error");
+    }
+  };
+
+  const handleAddMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeShift?.id) return;
+    const amt = parseFloat(movementAmount);
+    if (!(amt > 0)) {
+      showToast("Ingresá un monto válido mayor a 0.", "warning");
+      return;
+    }
+    if (!movementReason.trim()) {
+      showToast("Ingresá el motivo del movimiento.", "warning");
+      return;
+    }
+    const newMov: CashMovement = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: movementType,
+      amount: amt,
+      reason: movementReason.trim(),
+      user: currentUser?.name || activeShift.cashierName || 'Cajero',
+      timestamp: new Date().toISOString(),
+    };
+    try {
+      await db.shifts.update(activeShift.id, {
+        cashMovements: [...cashMovements, newMov],
+      } as any);
+      setMovementAmount('');
+      setMovementReason('');
+      showToast(movementType === 'in' ? "Ingreso registrado en caja." : "Retiro registrado en caja.", "success");
+    } catch (err: any) {
+      showToast(err.message || "Error al registrar movimiento", "error");
+    }
+  };
+
+  const handleConfirmVoid = async () => {
+    if (voidTargetId == null) return;
+    try {
+      await voidOrder(voidTargetId, voidReason, currentUser);
+      showToast(`Venta #${voidTargetId} anulada correctamente.`, "success");
+      setVoidTargetId(null);
+      setVoidReason('');
+    } catch (err: any) {
+      showToast(err.message || "Error al anular la venta", "error");
     }
   };
 
@@ -263,7 +328,7 @@ export function CashClose() {
                     Efectivo esperado en caja
                   </span>
                   <span className="text-xs text-slate-500 dark:text-slate-300">
-                    Fondo inicial + ventas en efectivo + propinas en efectivo
+                    Fondo inicial + ventas en efectivo + propinas en efectivo {totals.movementsNet !== 0 ? `+ movimientos (${formatMoney(totals.movementsNet)})` : ''}
                   </span>
                 </div>
                 <span className="font-bold text-brand dark:text-emerald-300 text-2xl tabular-nums">
@@ -274,6 +339,136 @@ export function CashClose() {
 
           </div>
         </Card>
+
+        {/* Desglose de propinas por mozo */}
+        {Object.keys(totals.tipsByWaiter).length > 0 && (
+          <Card className="p-5">
+            <h3 className="text-base font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-2 mb-3">
+              <Users className="w-4 h-4 text-brand" /> Propinas por mozo
+            </h3>
+            <div className="divide-y divide-slate-100 dark:divide-white/10">
+              {(Object.entries(totals.tipsByWaiter) as [string, { cash: number; card: number; transfer: number; total: number }][]).map(([waiter, wt]) => (
+                <div key={waiter} className="py-2 flex justify-between items-center text-sm">
+                  <span className="font-medium text-slate-700 dark:text-zinc-200">{waiter}</span>
+                  <span className="font-bold tabular-nums text-slate-800 dark:text-zinc-100">
+                    {formatMoney(wt.total)}
+                    <span className="ml-2 text-xs font-normal text-slate-500 dark:text-zinc-400">
+                      (Ef: {formatMoney(wt.cash)} | Tarj: {formatMoney(wt.card)} | Transf: {formatMoney(wt.transfer)})
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {/* Movimientos intermedios de caja */}
+        <Card className="p-5">
+          <h3 className="text-base font-bold text-slate-800 dark:text-zinc-100 mb-3">
+            Movimientos de caja (Ingresos / Retiros)
+          </h3>
+          <form onSubmit={handleAddMovement} className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-4">
+            <select
+              value={movementType}
+              onChange={(e) => setMovementType(e.target.value as 'in' | 'out')}
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+            >
+              <option value="out">Retiro (-)</option>
+              <option value="in">Ingreso (+)</option>
+            </select>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="Monto"
+              value={movementAmount}
+              onChange={(e) => setMovementAmount(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+            />
+            <input
+              type="text"
+              placeholder="Motivo (ej. pago proveedor)"
+              value={movementReason}
+              onChange={(e) => setMovementReason(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+            />
+            <Button type="submit" variant="outline" className="w-full text-sm">
+              {movementType === 'in' ? <PlusCircle className="w-4 h-4 mr-1" /> : <MinusCircle className="w-4 h-4 mr-1" />}
+              Registrar
+            </Button>
+          </form>
+          {cashMovements.length > 0 && (
+            <div className="divide-y divide-slate-100 dark:divide-white/10 text-sm">
+              {cashMovements.map((m) => (
+                <div key={m.id} className="py-2 flex justify-between items-center">
+                  <div>
+                    <span className={`font-semibold ${m.type === 'in' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {m.type === 'in' ? '+' : '-'}{formatMoney(m.amount)}
+                    </span>
+                    <span className="ml-2 text-slate-700 dark:text-zinc-200">{m.reason}</span>
+                  </div>
+                  <span className="text-xs text-slate-500 dark:text-zinc-400">{m.user}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {/* Ventas del turno (Anular venta para roles autorizados) */}
+        {canVoid && currentShiftOrders.length > 0 && (
+          <Card className="p-5">
+            <h3 className="text-base font-bold text-slate-800 dark:text-zinc-100 mb-3">
+              Ventas del turno ({currentShiftOrders.length})
+            </h3>
+            <div className="divide-y divide-slate-100 dark:divide-white/10 max-h-64 overflow-y-auto text-sm">
+              {currentShiftOrders.map((o) => (
+                <div key={o.id} className="py-2 flex justify-between items-center gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-800 dark:text-zinc-100">
+                      #{o.id} · {o.tableId === 'POS_FAST' ? 'POS Rápido' : `Mesa ${o.tableId.replace('T-', '')}`}
+                    </span>
+                    <span className="ml-2 text-xs text-slate-500 dark:text-zinc-400">
+                      {o.paymentMethod} · {formatMoney(o.total)}
+                    </span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={() => { setVoidTargetId(o.id!); setVoidReason(''); }}
+                    className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/40"
+                  >
+                    <Ban className="w-3.5 h-3.5 mr-1" /> Anular venta
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {/* Modal de motivo para anular venta */}
+        {voidTargetId != null && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <Card className="w-full max-w-md p-6 space-y-4">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-zinc-100">
+                Anular venta #{voidTargetId}
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-zinc-300">
+                Se restaurará el stock y se revertirán los puntos/recargas asociados. Indicá el motivo:
+              </p>
+              <input
+                type="text"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder="Motivo de anulación..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setVoidTargetId(null)}>Cancelar</Button>
+                <Button variant="danger" onClick={handleConfirmVoid}>Confirmar anulación</Button>
+              </div>
+            </Card>
+          </div>
+        )}
 
         {/* Info or Warning card for Difference */}
         {!hasDeclaredCash ? (
