@@ -14,7 +14,8 @@
     "test:server": "node tests/server/auth.test.cjs && node tests/server/mercadopago.test.cjs && node tests/server/printing.test.cjs",
     "test:sync": "node tests/integration/run.mjs",
     "test": "vitest run && npm run test:server && npm run test:sync",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "test:e2e": "node tests/e2e/smoke.mjs"
   },
   "dependencies": {
     "@ngrok/ngrok": "^1.7.0",
