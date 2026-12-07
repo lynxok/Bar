@@ -39,12 +39,26 @@ export function ClientSummary() {
 
   if (!table) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">
+      <div className="min-h-screen bg-slate-50 dark:bg-dark-bg flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-20 h-20 bg-red-100 dark:bg-red-950/40 rounded-full flex items-center justify-center mb-4">
           <Utensils className="w-10 h-10 text-red-500" />
         </div>
-        <h1 className="text-2xl font-bold text-slate-800">Mesa no encontrada</h1>
-        <p className="text-slate-500 mt-2">Por favor, escanea el código QR de tu mesa nuevamente.</p>
+        <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Mesa no encontrada</h1>
+        <p className="text-slate-500 dark:text-slate-400 mt-2">Por favor, escanea el código QR de tu mesa nuevamente.</p>
+        <div className="flex items-center gap-3 mt-6">
+          <button
+            onClick={() => window.location.reload()}
+            className="min-h-[44px] px-5 py-2.5 bg-brand hover:bg-brand-hover text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Reintentar
+          </button>
+          <button
+            onClick={() => window.history.back()}
+            className="min-h-[44px] px-5 py-2.5 bg-white dark:bg-dark-card border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Volver
+          </button>
+        </div>
       </div>
     );
   }
@@ -121,9 +135,9 @@ export function ClientSummary() {
   const myPastOrders = clientOrders.filter(co => co.tableId === tableId && co.customerId === customerId);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col max-w-md mx-auto shadow-md border-x border-slate-200">
+    <div className="min-h-screen bg-slate-50 dark:bg-dark-bg text-ink dark:text-slate-100 flex flex-col max-w-md mx-auto shadow-md border-x border-slate-200 dark:border-white/10">
       {/* Mobile Header */}
-      <header className="bg-white px-5 py-3.5 border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+      <header className="bg-white dark:bg-dark-card px-5 py-3.5 border-b border-slate-200 dark:border-white/10 sticky top-0 z-30 shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {logo ? (
@@ -134,7 +148,7 @@ export function ClientSummary() {
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-base font-bold text-ink truncate leading-tight">{businessName}</h1>
+              <h1 className="text-base font-bold text-ink dark:text-white truncate leading-tight">{businessName}</h1>
               <p className="text-xs text-slate-500 font-semibold flex items-center gap-1 mt-0.5">
                 <Clock className="w-3 h-3 text-brand dark:text-emerald-400" /> Mesa {tableId?.replace('T-', '')}
               </p>
@@ -148,7 +162,7 @@ export function ClientSummary() {
       </header>
 
       {/* Tabs Menu */}
-      <div className="flex bg-white border-b border-slate-200 sticky top-[69px] z-20">
+      <div className="flex bg-white dark:bg-dark-card border-b border-slate-200 dark:border-white/10 sticky top-[69px] z-20">
         <button
           onClick={() => setActiveTab('pedir')}
           className={cn(
@@ -208,7 +222,7 @@ export function ClientSummary() {
                     "px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer",
                     selectedCategory === cat 
                       ? "bg-brand border-brand text-white shadow-sm" 
-                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                      : "bg-white dark:bg-dark-card border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5"
                   )}
                 >
                   {cat}
@@ -219,7 +233,7 @@ export function ClientSummary() {
             {/* Catalog list */}
             <div className="grid grid-cols-1 gap-3">
               {filteredProducts.length === 0 ? (
-                <div className="text-center py-12 text-slate-400 bg-white border border-slate-100 rounded-3xl">
+                <div className="text-center py-12 text-slate-400 bg-white dark:bg-dark-card border border-slate-100 dark:border-white/10 rounded-3xl">
                   <Menu className="w-8 h-8 mx-auto mb-2 opacity-30" />
                   <p className="text-sm font-semibold">No se encontraron productos</p>
                 </div>
@@ -227,15 +241,15 @@ export function ClientSummary() {
                 filteredProducts.map(product => {
                   const cartItem = cart[product.id!];
                   return (
-                    <div key={product.id} className="bg-white p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 shadow-sm">
+                    <div key={product.id} className="bg-white dark:bg-dark-card p-4 rounded-2xl border border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 shadow-sm">
                       {product.image && (
                         <img src={product.image} alt={product.name} loading="lazy" className="w-20 h-20 rounded-xl object-cover shrink-0" />
                       )}
                       <div className="flex-1 min-w-0 pr-2">
                         <span className="text-xs font-semibold text-brand uppercase tracking-wider dark:text-emerald-400">{product.category}</span>
-                        <h4 className="font-semibold text-ink truncate text-sm mt-0.5">{product.name}</h4>
+                        <h4 className="font-semibold text-ink dark:text-white truncate text-sm mt-0.5">{product.name}</h4>
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="font-bold text-ink text-base tabular-nums">{formatMoney(product.price)}</span>
+                          <span className="font-bold text-ink dark:text-white text-base tabular-nums">{formatMoney(product.price)}</span>
                           {product.stock <= 3 && product.stock > 0 && (
                             <span className="text-xs font-semibold text-accent bg-orange-50 px-2 py-0.5 rounded-md">¡Últimos {product.stock}!</span>
                           )}
@@ -246,18 +260,20 @@ export function ClientSummary() {
                           <>
                             <button 
                               onClick={() => removeFromCart(product.id!)}
-                              className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 font-bold hover:bg-slate-200 transition-colors"
+                              className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-600 dark:text-slate-200 font-bold hover:bg-slate-200 dark:hover:bg-white/15 transition-colors cursor-pointer"
+                              aria-label={`Restar ${product.name}`}
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
-                            <span className="font-black w-4 text-center text-sm">{cartItem.qty}</span>
+                            <span className="font-black w-4 text-center text-sm dark:text-white">{cartItem.qty}</span>
                             <button 
                               onClick={() => addToCart(product)}
                               disabled={product.stock <= cartItem.qty}
+                              aria-label={`Sumar ${product.name}`}
                               className={cn(
-                                "w-8 h-8 rounded-xl flex items-center justify-center font-bold transition-all",
+                                "min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center font-bold transition-all",
                                 product.stock <= cartItem.qty 
-                                  ? "bg-slate-100 text-slate-300 cursor-not-allowed" 
+                                  ? "bg-slate-100 dark:bg-white/5 text-slate-300 dark:text-slate-600 cursor-not-allowed" 
                                   : "bg-brand text-white hover:bg-brand-hover shadow-sm cursor-pointer"
                               )}
                             >
@@ -269,10 +285,10 @@ export function ClientSummary() {
                             onClick={() => addToCart(product)}
                             disabled={product.stock <= 0}
                             className={cn(
-                              "px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer",
+                              "min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer",
                               product.stock <= 0
-                                ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-                                : "bg-emerald-50 text-brand hover:bg-emerald-100 dark:text-emerald-400"
+                                ? "bg-slate-100 dark:bg-white/5 text-slate-400 dark:text-slate-600 cursor-not-allowed"
+                                : "bg-emerald-50 dark:bg-emerald-950/50 text-brand hover:bg-emerald-100 dark:hover:bg-emerald-900/50 dark:text-emerald-400"
                             )}
                           >
                             {product.stock <= 0 ? 'Sin stock' : 'Agregar'}
@@ -310,8 +326,8 @@ export function ClientSummary() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-              <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
+            <div className="bg-white dark:bg-dark-card rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm">
+              <div className="p-4 border-b border-slate-100 dark:border-white/10 bg-slate-50 dark:bg-white/5 flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-slate-400" />
                 <h3 className="text-xs font-semibold text-slate-800 uppercase tracking-wider">Detalle del ticket</h3>
               </div>
@@ -352,7 +368,7 @@ export function ClientSummary() {
             </div>
 
             <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl flex gap-3">
-              <div className="p-2 bg-white rounded-lg h-fit shadow-sm">
+              <div className="p-2 bg-white dark:bg-dark-card rounded-lg h-fit shadow-sm">
                 <Utensils className="w-4 h-4 text-brand dark:text-emerald-400" />
               </div>
               <p className="text-xs text-brand-dark font-medium leading-relaxed">
@@ -374,7 +390,7 @@ export function ClientSummary() {
             ) : (
               <div className="space-y-4">
                 {myPastOrders.map((order, idx) => (
-                  <div key={idx} className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3">
+                  <div key={idx} className="bg-white dark:bg-dark-card rounded-3xl border border-slate-200 dark:border-white/10 p-5 shadow-sm space-y-3">
                     <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                       <div>
                         <span className="text-xs text-slate-400 font-bold">{new Date(order.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -432,7 +448,7 @@ export function ClientSummary() {
 
       {/* Floating Cart Bar (at bottom of screen) */}
       {cartItemCount > 0 && activeTab === 'pedir' && (
-        <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto p-4 bg-white/90 backdrop-blur-md border-t border-slate-200 z-40">
+        <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto p-4 bg-white/90 dark:bg-dark-card/90 backdrop-blur-md border-t border-slate-200 dark:border-white/10 z-40">
           <button
             onClick={handleSendOrder}
             className="w-full min-h-[48px] py-3.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-sm shadow-lg flex items-center justify-between px-6 transition-all active:scale-[0.98] cursor-pointer"
@@ -451,7 +467,7 @@ export function ClientSummary() {
       )}
 
       {/* Footer Branding */}
-      <footer className="p-6 text-center text-slate-500 border-t border-slate-200 bg-white">
+      <footer className="p-6 text-center text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-dark-card">
         <p className="text-xs font-semibold uppercase tracking-[0.15em] text-brand-dark mb-0.5">LYNX BarOS</p>
         <p className="text-xs text-slate-400">Mesa {tableId} • by LYNX</p>
       </footer>

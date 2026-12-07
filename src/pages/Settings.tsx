@@ -847,7 +847,7 @@ export function Settings() {
                 <h3 className="font-black text-xl text-slate-900 dark:text-zinc-100">{editingUserId ? 'Editar Usuario' : 'Nuevo Usuario'}</h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400 font-bold uppercase tracking-wider mt-1">Configurar acceso al sistema</p>
               </div>
-              <button onClick={() => setIsUserModalOpen(false)} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-rose-500 rounded-full transition-all dark:text-zinc-400">
+              <button onClick={() => setIsUserModalOpen(false)} aria-label="Cerrar modal" className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-rose-500 rounded-full transition-all dark:text-zinc-400">
                 <X className="w-6 h-6" />
               </button>
             </div>

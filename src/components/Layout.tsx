@@ -508,6 +508,7 @@ export function Layout() {
                 }}
                 className="p-2 text-slate-300 hover:text-red-400 hover:bg-white/5 rounded-lg transition-colors flex-shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                 title="Cerrar Sesión"
+                aria-label="Cerrar Sesión"
               >
                 <LogOut className="w-5 h-5" />
               </button>
@@ -531,7 +532,7 @@ export function Layout() {
 
       {/* Main Content Area */}
       <main className={cn(
-        "flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ml-0 bg-[#F9F9F8] dark:bg-dark-bg",
+        "flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-300 ml-0 bg-[var(--bg-app)] dark:bg-dark-bg",
         isSidebarCollapsed ? "md:ml-20" : "md:ml-64"
       )}>
         {/* Top Header */}
@@ -539,8 +540,9 @@ export function Layout() {
           <div className="flex items-center gap-4">
             <button
               onClick={toggleSidebar}
-              className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10 rounded-lg transition-all hidden md:block min-h-[44px] min-w-[44px] cursor-pointer"
+              className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10 rounded-lg transition-all hidden md:flex items-center justify-center min-h-[44px] min-w-[44px] cursor-pointer"
               title={isSidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+              aria-label={isSidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-slate-600 dark:text-slate-200">
                 <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -575,8 +577,9 @@ export function Layout() {
             <SyncStatusBadge />
             <button
               onClick={toggleDarkMode}
-              className="p-2 text-slate-400 hover:text-slate-600 transition-colors"
+              className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
               title="Cambiar tema"
+              aria-label={isDarkMode ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
             >
               {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
@@ -591,10 +594,11 @@ export function Layout() {
               <button
                 onClick={() => setIsChatOpen(!isChatOpen)}
                 className={cn(
-                  "relative p-2 rounded-full transition-all duration-300 cursor-pointer",
-                  isChatOpen ? "bg-[#E7F3EC] text-brand dark:bg-white/10 dark:text-emerald-400" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-white/10"
+                  "relative p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-all duration-300 cursor-pointer",
+                  isChatOpen ? "bg-[var(--color-brand-light)] text-brand dark:bg-white/10 dark:text-emerald-400" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-white/10"
                 )}
                 title="Chat Interno"
+                aria-label="Chat Interno"
               >
                 <MessageSquare className="w-5 h-5" />
                 {unreadChatCount > 0 && (
@@ -609,10 +613,11 @@ export function Layout() {
               <button 
                 onClick={() => setShowNotifications(!showNotifications)}
                 className={cn(
-                  "relative p-2 rounded-full transition-all duration-300",
-                  showNotifications ? "bg-[#E7F3EC] text-brand dark:bg-white/10 dark:text-emerald-400" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-white/10"
+                  "relative p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-all duration-300 cursor-pointer",
+                  showNotifications ? "bg-[var(--color-brand-light)] text-brand dark:bg-white/10 dark:text-emerald-400" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-white/10"
                 )}
                 title="Notificaciones"
+                aria-label="Notificaciones"
               >
                 <Bell className={cn("w-6 h-6", unreadCount > 0 && "animate-[bell-swing_2s_infinite]")} />
                 {unreadCount > 0 && (

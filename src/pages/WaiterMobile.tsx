@@ -34,6 +34,7 @@ import { playComandaReadySound, playQrOrderSound } from '../lib/sound';
 import { Html5Qrcode } from 'html5-qrcode';
 import { MugFillModal } from '../components/mugs/MugFillModal';
 import { useDiscountLimit } from '../lib/useDiscountLimit';
+import { useToast } from '../components/ui/Toast';
 
 export function WaiterMobile() {
   const { 
@@ -81,7 +82,7 @@ export function WaiterMobile() {
   useEffect(() => { mpIsConfigured().then(setMpEnabled); }, []);
 
   // Toast notifications
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { showToast } = useToast();
 
   // Camera QR scanner states & controls
   const [scanningError, setScanningError] = useState<string | null>(null);
@@ -169,8 +170,7 @@ export function WaiterMobile() {
   }, []);
 
   const triggerToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
+    showToast(message, type);
   };
 
   const readyComandas = getReadyComandas(comandas || []);
@@ -378,20 +378,7 @@ export function WaiterMobile() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-brand-dark-surface text-slate-100 max-w-[430px] mx-auto border-x border-brand-dark shadow-2xl relative font-sans">
-      
-      {/* Toast Notification */}
-      {toast && (
-        <div className={cn(
-          "absolute top-4 left-4 right-4 z-[60] p-4 rounded-2xl border shadow-2xl transition-all duration-300 flex items-center justify-between",
-          toast.type === 'success' 
-            ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200' 
-            : 'bg-red-950/95 border-red-500/50 text-red-200'
-        )}>
-          <div className="text-xs font-bold uppercase tracking-wider">{toast.message}</div>
-          <button onClick={() => setToast(null)} className="text-xs uppercase font-bold opacity-60">X</button>
-        </div>
-      )}
+    <div className="flex flex-col min-h-screen bg-brand-dark-surface text-slate-100 max-w-md md:max-w-2xl mx-auto border-x border-brand-dark shadow-2xl relative font-sans">
 
       {/* Header */}
       <header className="h-16 bg-brand-dark/90 backdrop-blur-md flex items-center justify-between px-5 border-b border-white/10 sticky top-0 z-40 shrink-0">
@@ -404,7 +391,8 @@ export function WaiterMobile() {
         <SyncStatusBadge className="ml-auto mr-3" />
         <button 
           onClick={handleLogout}
-          className="p-2 bg-white/5 border border-white/10 rounded-xl text-slate-300 hover:text-red-400 transition-colors cursor-pointer"
+          className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center bg-white/5 border border-white/10 rounded-xl text-slate-300 hover:text-red-400 transition-colors cursor-pointer"
+          aria-label="Cerrar sesión"
         >
           <LogOut className="w-4 h-4" />
         </button>
@@ -642,7 +630,8 @@ export function WaiterMobile() {
               <div className="flex items-center gap-2">
                 <button 
                   onClick={() => setOrderingTableId(null)}
-                  className="p-2 bg-dark-card border border-white/10 text-slate-300 rounded-xl"
+                  className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center bg-dark-card border border-white/10 text-slate-300 rounded-xl cursor-pointer"
+                  aria-label="Volver a mesas"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
@@ -676,9 +665,9 @@ export function WaiterMobile() {
                         />
                       </div>
                       <div className="flex items-center gap-2">
-                        <button onClick={() => handleUpdateQty(item.name, -1)} className="p-1.5 bg-white/10 rounded-lg hover:bg-white/15 cursor-pointer"><Minus className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => handleUpdateQty(item.name, -1)} className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-white/10 rounded-lg hover:bg-white/15 cursor-pointer" aria-label={`Restar ${item.name}`}><Minus className="w-3.5 h-3.5" /></button>
                         <span className="font-bold text-sm px-1 text-white tabular-nums">{item.qty}</span>
-                        <button onClick={() => handleUpdateQty(item.name, 1)} className="p-1.5 bg-white/10 rounded-lg hover:bg-white/15 cursor-pointer"><Plus className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => handleUpdateQty(item.name, 1)} className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-white/10 rounded-lg hover:bg-white/15 cursor-pointer" aria-label={`Sumar ${item.name}`}><Plus className="w-3.5 h-3.5" /></button>
                       </div>
                     </div>
                   ))}
@@ -924,7 +913,7 @@ export function WaiterMobile() {
             <div className="bg-dark-card border border-white/10 rounded-3xl w-full max-w-[360px] p-6 space-y-5" onClick={e => e.stopPropagation()}>
               <div className="flex justify-between items-center border-b border-white/10 pb-3">
                 <h3 className="font-black text-sm uppercase text-white">Cobrar Mesa {checkoutTableId.replace('T-', '')}</h3>
-                <button onClick={() => setCheckoutTableId(null)} className="text-slate-500 hover:text-white text-xs">X</button>
+                <button onClick={() => setCheckoutTableId(null)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-white text-xs cursor-pointer" aria-label="Cerrar cobro">X</button>
               </div>
 
               <div className="space-y-3.5">
@@ -1035,7 +1024,7 @@ export function WaiterMobile() {
         <button 
           onClick={() => { setActiveTab('tables'); setOrderingTableId(null); }}
           className={cn(
-            "flex flex-col items-center gap-1 text-xs font-semibold uppercase transition-colors py-1 px-3.5 rounded-xl cursor-pointer",
+            "flex flex-col items-center justify-center min-h-[44px] min-w-[44px] gap-1 text-xs font-semibold uppercase transition-colors py-1 px-3.5 rounded-xl cursor-pointer",
             activeTab === 'tables' ? "text-white bg-brand shadow-sm" : "text-slate-300 hover:text-white"
           )}
         >
@@ -1045,7 +1034,7 @@ export function WaiterMobile() {
         <button 
           onClick={() => { setActiveTab('menu'); setOrderingTableId(null); }}
           className={cn(
-            "flex flex-col items-center gap-1 text-xs font-semibold uppercase transition-colors py-1 px-3.5 rounded-xl cursor-pointer",
+            "flex flex-col items-center justify-center min-h-[44px] min-w-[44px] gap-1 text-xs font-semibold uppercase transition-colors py-1 px-3.5 rounded-xl cursor-pointer",
             activeTab === 'menu' ? "text-white bg-brand shadow-sm" : "text-slate-300 hover:text-white"
           )}
         >
@@ -1055,7 +1044,7 @@ export function WaiterMobile() {
         <button 
           onClick={() => { setActiveTab('scan'); setOrderingTableId(null); }}
           className={cn(
-            "flex flex-col items-center gap-1 text-xs font-semibold uppercase transition-colors py-1 px-3.5 rounded-xl cursor-pointer",
+            "flex flex-col items-center justify-center min-h-[44px] min-w-[44px] gap-1 text-xs font-semibold uppercase transition-colors py-1 px-3.5 rounded-xl cursor-pointer",
             activeTab === 'scan' ? "text-white bg-brand shadow-sm" : "text-slate-300 hover:text-white"
           )}
         >
