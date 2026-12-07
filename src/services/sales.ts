@@ -5,6 +5,7 @@ import { LoggerService } from '../lib/LoggerService';
 import { computeTotals } from '../lib/pricing';
 import { assertDiscountAllowed } from '../lib/discounts';
 import { activeMultiplier, crossedMilestones, fillPoints, getMugProgram, isFillItem, type MugFillLine } from '../lib/mugs';
+import { findActiveKegForBeer, pourFromKeg } from '../lib/kegs';
 
 export interface OrderItem {
   id: string;
@@ -52,8 +53,29 @@ export const findProductForItem = async (item: any): Promise<Product | undefined
 };
 
 const deductStockForItem = async (item: any) => {
-  // Recargas de vaso y abonos de locker no descuentan stock (el barril no se sigue por ahora)
-  if (isFillItem(item) || item?.lockerRenewal) return;
+  // Recargas de vaso descuentan del barril activo si existe; abonos de locker no descuentan stock
+  if (isFillItem(item)) {
+    const fill = item?.mugFill;
+    const rawItem = item as any;
+    const beerName = rawItem?.name;
+    const volumeMl = (fill?.volumeMl ?? 0) * (rawItem?.qty || 1);
+    if (beerName && volumeMl > 0 && db.kegs) {
+      const activeKegs = await db.kegs.where('status').equals('active').toArray();
+      const keg = findActiveKegForBeer(activeKegs, beerName);
+      if (keg && keg.id != null) {
+        const updated = pourFromKeg(keg, volumeMl);
+        await db.kegs.update(keg.id, {
+          remainingMl: updated.remainingMl,
+          wasteMl: updated.wasteMl,
+          status: updated.status,
+          emptiedAt: updated.emptiedAt,
+          updatedAt: new Date().toISOString()
+        });
+      }
+    }
+    return;
+  }
+  if (item?.lockerRenewal) return;
   const qty = item.qty || 1;
   const product = await findProductForItem(item);
   if (!product || product.id == null) return;
@@ -276,7 +298,7 @@ const auditDiscount = async (where: string, opts: NormalizedOptions, discountAmo
   } catch (e) { console.error('No se pudo auditar el descuento', e); }
 };
 
-const SALE_TABLES = () => [db.salonTables, db.orders, db.customers, db.products, db.loyaltyTransactions, db.loyaltyConfig, db.billingDrafts, db.mugs, db.mugFills, db.lockers];
+const SALE_TABLES = () => [db.salonTables, db.orders, db.customers, db.products, db.loyaltyTransactions, db.loyaltyConfig, db.billingDrafts, db.mugs, db.mugFills, db.lockers, db.kegs];
 const tableLabel = (tableId: string) => tableId.replace('T-', '');
 
 export const closeOrder = async (tableId: string, paymentMethod: string, options?: string | CloseOrderOptions) => {

@@ -31,6 +31,8 @@ import {
   CalendarDays,
   MessageSquare,
   DownloadCloud,
+  Truck,
+  Percent,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { getIpc } from "../lib/ipc";
@@ -256,6 +258,9 @@ export function Layout() {
       { path: "/analitica", label: "Analítica", icon: BarChart },
       { path: "/fidelizacion", label: "Fidelización", icon: Award },
       { path: "/vasos", label: "Vasos y Lockers", icon: Beer },
+      { path: "/barriles", label: "Barriles", icon: Beer },
+      { path: "/delivery", label: "Delivery", icon: Truck },
+      { path: "/promociones", label: "Promociones", icon: Percent },
       { path: "/facturacion", label: "Facturación", icon: FileText },
     ];
 

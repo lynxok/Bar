@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
@@ -148,7 +148,7 @@ export default function Delivery() {
     );
   };
 
-  const handleCreateOrder = async (e: React.FormEvent) => {
+  const handleCreateOrder = async (e: FormEvent) => {
     e.preventDefault();
     setFormError('');
     setDbError('');

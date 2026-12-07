@@ -32,6 +32,9 @@ const Kitchen = lazy(() => import('./pages/Kitchen'));
 const Help = lazy(() => import('./pages/Help'));
 const Reservations = lazy(() => import('./pages/Reservations'));
 const Mugs = lazy(() => import('./pages/Mugs'));
+const Delivery = lazy(() => import('./pages/Delivery'));
+const Promotions = lazy(() => import('./pages/Promotions'));
+const Kegs = lazy(() => import('./pages/Kegs'));
 
 const ScreenLoader = () => <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />;
 
@@ -112,6 +115,9 @@ export default function App() {
             <Route path="analitica" element={<Analytics />} />
             <Route path="fidelizacion" element={<Loyalty />} />
             <Route path="vasos" element={<Mugs />} />
+            <Route path="delivery" element={<Delivery />} />
+            <Route path="promociones" element={<Promotions />} />
+            <Route path="barriles" element={<Kegs />} />
             <Route path="facturacion" element={<BillingDrafts />} />
             <Route path="configuracion" element={<Settings />} />
             <Route path="carta" element={<MenuConfig />} />

@@ -1,5 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import { getIpc } from '../lib/ipc';
+import type { DeliveryOrder } from '../lib/delivery';
+import type { PromotionRule } from '../lib/promotions';
+import type { Keg } from '../lib/kegs';
 import { apiFetch, getPublicTableKey, isPublicClientRoute } from '../lib/auth';
 
 export interface Product {
@@ -402,6 +405,9 @@ export class BarDatabase extends Dexie {
   mugs!: Table<Mug>;
   lockers!: Table<Locker>;
   mugFills!: Table<MugFill>;
+  deliveryOrders!: Table<DeliveryOrder>;
+  promotions!: Table<PromotionRule>;
+  kegs!: Table<Keg>;
 
   constructor() {
     super('BarDatabase');
@@ -475,6 +481,13 @@ export class BarDatabase extends Dexie {
     this.version(14).stores({
       tombstones: '++id, table, deletedAt, [table+deletedAt]',
       outbox: '++id, table, createdAt, failedAt'
+    });
+
+    // v15: módulos Delivery/Takeaway, Promociones/Happy Hour y Control de Barriles
+    this.version(15).stores({
+      deliveryOrders: '++id, status, type, createdAt, updatedAt',
+      promotions: '++id, type, active, updatedAt',
+      kegs: '++id, tapNumber, status, beerName, updatedAt'
     });
   }
 }

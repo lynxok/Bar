@@ -9,7 +9,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { db } from '../lib/database';
+import { db } from '../db/database';
 import {
   type Keg,
   getKegLevelPct,
