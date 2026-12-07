@@ -17,7 +17,7 @@ import * as XLSX from 'xlsx';
 
 
 export function Analytics() {
-  const { orders, expenses } = useStore();
+  const { orders, expenses, products } = useStore();
   const { showToast } = useToast();
   const [timeFilter, setTimeFilter] = useState('Hoy');
 
@@ -56,11 +56,11 @@ export function Analytics() {
   const netProfit = totalSales - totalExpenses;
   const margin = totalSales > 0 ? (netProfit / totalSales) * 100 : 0;
 
-  // Real Hourly Distribution (12:00 to 23:00)
+  // Real Hourly Distribution (12:00 to 05:00 trasnoche)
   const hourlyData = useMemo(() => {
-    return Array.from({ length: 12 }, (_, i) => {
-      const hourNum = 12 + i;
-      const hour = `${hourNum}:00`;
+    const hours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5];
+    return hours.map((hourNum) => {
+      const hour = `${String(hourNum).padStart(2, '0')}:00`;
       const salesForHour = filteredOrders.reduce((sum, o) => {
         const d = new Date(o.timestamp);
         if (d.getHours() === hourNum) {
@@ -71,6 +71,42 @@ export function Analytics() {
       return { hour, sales: salesForHour };
     });
   }, [filteredOrders]);
+
+  // Top / Bottom productos y margen bruto estimado usando cost
+  const { topProducts, bottomProducts, grossMarginAmount, grossMarginPct } = useMemo(() => {
+    const costById = new Map<number, number>();
+    const costByName = new Map<string, number>();
+    for (const p of products || []) {
+      const c = Number((p as any).cost) || 0;
+      if (p.id != null) costById.set(p.id, c);
+      if (p.name) costByName.set(p.name, c);
+    }
+    const map = new Map<string, { name: string; qty: number; revenue: number }>();
+    let totalCost = 0;
+    for (const order of filteredOrders) {
+      for (const item of order.items || []) {
+        const qty = item.qty || 1;
+        const rev = (item.price || 0) * qty;
+        const name = String(item.name || 'Producto');
+        const cur = map.get(name) || { name, qty: 0, revenue: 0 };
+        cur.qty += qty;
+        cur.revenue += rev;
+        map.set(name, cur);
+        const pid = item.productId ?? (typeof item.id === 'number' ? item.id : undefined);
+        const unitCost = Number(item.cost) || (pid != null ? costById.get(pid) : undefined) || costByName.get(name) || 0;
+        totalCost += unitCost * qty;
+      }
+    }
+    const sorted = Array.from(map.values()).sort((a, b) => b.qty - a.qty);
+    const grossMarginAmount = totalSales - totalCost;
+    const grossMarginPct = totalSales > 0 ? (grossMarginAmount / totalSales) * 100 : 0;
+    return {
+      topProducts: sorted.slice(0, 5),
+      bottomProducts: [...sorted].reverse().slice(0, 5),
+      grossMarginAmount,
+      grossMarginPct,
+    };
+  }, [filteredOrders, products, totalSales]);
 
   // Real Category Data from Order Items
   const categoryData = useMemo(() => {
@@ -228,6 +264,48 @@ export function Analytics() {
           </div>
         </div>
 
+      </div>
+
+      {/* Margen bruto estimado + Top / Bottom Productos */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm dark:bg-[var(--bg-surface)] dark:border-white/10">
+          <h3 className="font-bold text-lg text-slate-800 dark:text-zinc-100">Margen Bruto Estimado</h3>
+          <p className="text-slate-500 text-sm dark:text-zinc-400 mb-4">Ventas menos costo unitario (`cost`).</p>
+          <p className="text-3xl font-black text-brand dark:text-emerald-400 tabular-nums">{formatMoney(grossMarginAmount)}</p>
+          <p className="text-sm font-semibold text-slate-600 dark:text-zinc-300 mt-1">{grossMarginPct.toFixed(1)}% sobre ventas</p>
+        </div>
+
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm dark:bg-[var(--bg-surface)] dark:border-white/10">
+          <h3 className="font-bold text-lg text-slate-800 dark:text-zinc-100 mb-3">Top Productos</h3>
+          {topProducts.length > 0 ? (
+            <div className="space-y-2 text-sm">
+              {topProducts.map((p) => (
+                <div key={p.name} className="flex justify-between items-center">
+                  <span className="font-medium text-slate-700 dark:text-zinc-200 truncate">{p.name}</span>
+                  <span className="font-bold tabular-nums text-slate-800 dark:text-zinc-100">{p.qty} u. · {formatMoney(p.revenue)}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">Sin datos en este periodo.</p>
+          )}
+        </div>
+
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm dark:bg-[var(--bg-surface)] dark:border-white/10">
+          <h3 className="font-bold text-lg text-slate-800 dark:text-zinc-100 mb-3">Bottom Productos</h3>
+          {bottomProducts.length > 0 ? (
+            <div className="space-y-2 text-sm">
+              {bottomProducts.map((p) => (
+                <div key={p.name} className="flex justify-between items-center">
+                  <span className="font-medium text-slate-700 dark:text-zinc-200 truncate">{p.name}</span>
+                  <span className="font-bold tabular-nums text-slate-800 dark:text-zinc-100">{p.qty} u. · {formatMoney(p.revenue)}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">Sin datos en este periodo.</p>
+          )}
+        </div>
       </div>
 
     </div>

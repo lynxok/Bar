@@ -611,7 +611,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const createBillingDraft = async (clientName: string, concept: string, paymentMethod: string, amount: number) => {
-    const id = Math.random().toString(36).substring(7);
+    const id =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `draft-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     await db.billingDrafts.add({
       id,
       date: new Date().toISOString(),

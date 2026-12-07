@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../src/db/database';
-import { closeOrder, closePOSOrder } from '../../src/services/sales';
+import { closeOrder, closePOSOrder, voidOrder } from '../../src/services/sales';
 
 const product = (over: any = {}) => ({
   name: 'Cerveza', sku: 'C1', category: 'Bebidas', stock: 10, unit: 'u', price: 1000,
@@ -171,5 +171,41 @@ describe('tope de descuento por rol', () => {
     await openShift();
     await closePOSOrder([{ id: 'x', name: 'Cerveza', price: 1000, qty: 1 }], 1000, 'Efectivo', { discountPct: 100 });
     expect((await db.orders.toArray())[0].total).toBe(0);
+  });
+});
+
+describe('voidOrder', () => {
+  it('rechaza anulación si el rol no está autorizado', async () => {
+    await openShift();
+    const pid = await db.products.add(product({ stock: 10 }));
+    await tableWith([{ id: String(pid), productId: pid, name: 'Cerveza', price: 1000, qty: 2 }]);
+    await closeOrder('T-1', 'Efectivo');
+    const order = (await db.orders.toArray())[0];
+
+    await expect(voidOrder(order.id!, 'Error de carga', { name: 'Mozo', role: 'Mozo' }))
+      .rejects.toThrow(/Superadmin|Admin|Encargado/);
+  });
+
+  it('marca status voided, restaura stock y revierte puntos', async () => {
+    await openShift();
+    const pid = await db.products.add(product({ stock: 10 }));
+    await db.customers.add({ name: 'Juan', dni: '123', points: 0, visits: 0 } as any);
+    await tableWith([{ id: String(pid), productId: pid, name: 'Cerveza', price: 1000, qty: 2 }]);
+    await closeOrder('T-1', 'Efectivo', { customerDni: '123' });
+
+    expect((await db.products.get(pid))!.stock).toBe(8);
+    const customerBefore = await db.customers.where('dni').equals('123').first();
+    expect(customerBefore!.points).toBeGreaterThan(0);
+
+    const order = (await db.orders.toArray())[0];
+    await voidOrder(order.id!, 'Cliente canceló', { name: 'Admin', role: 'Admin' });
+
+    const voided = await db.orders.get(order.id!);
+    expect((voided as any).status).toBe('voided');
+    expect((voided as any).voidReason).toBe('Cliente canceló');
+    expect((voided as any).voidedBy).toBe('Admin');
+    expect((await db.products.get(pid))!.stock).toBe(10);
+    const customerAfter = await db.customers.where('dni').equals('123').first();
+    expect(customerAfter!.points).toBe(0);
   });
 });

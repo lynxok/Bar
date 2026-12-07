@@ -71,6 +71,25 @@ const deductStockForItem = async (item: any) => {
   }
 };
 
+const restoreStockForItem = async (item: any) => {
+  if (isFillItem(item) || item?.lockerRenewal) return;
+  const qty = item.qty || 1;
+  const product = await findProductForItem(item);
+  if (!product || product.id == null) return;
+  if (product.recipe && product.recipe.length > 0) {
+    for (const ing of product.recipe) {
+      const ingProduct = ing.ingredientId
+        ? await db.products.get(ing.ingredientId)
+        : await db.products.where('name').equals(ing.name).first();
+      if (ingProduct && ingProduct.id != null) {
+        await db.products.update(ingProduct.id, { stock: (ingProduct.stock || 0) + (ing.quantity * qty) });
+      }
+    }
+  } else {
+    await db.products.update(product.id, { stock: (product.stock || 0) + qty });
+  }
+};
+
 type NormalizedOptions = {
   customerDni?: string;
   discountPct: number;
@@ -376,4 +395,117 @@ export const closePOSOrder = async (items: OrderItem[], total: number, paymentMe
     for (const item of items) await deductStockForItem(item);
   });
   if (result) await auditDiscount('POS Rápido', opts, (result as any).discountAmount, (result as any).total);
+};
+
+const VOID_ALLOWED_ROLES = ['Superadmin', 'Admin', 'Encargado'];
+
+export interface VoidActor {
+  id?: string | number;
+  name?: string;
+  role?: string;
+}
+
+/**
+ * Anula una venta cerrada: marca status 'voided', restaura stock/recetas,
+ * revierte puntos de fidelidad y litros/puntos de recargas de vaso.
+ */
+export const voidOrder = async (orderId: number, reason: string, actor?: VoidActor | null) => {
+  const actorUser = actor ?? getStoredUser();
+  if (!actorUser?.role || !VOID_ALLOWED_ROLES.includes(actorUser.role)) {
+    throw new Error('Solo Superadmin, Admin o Encargado pueden anular ventas.');
+  }
+  const cleanReason = String(reason || '').trim();
+  if (!cleanReason) {
+    throw new Error('Indicá un motivo para anular la venta.');
+  }
+
+  let voidedTotal = 0;
+  await db.transaction('rw', SALE_TABLES(), async () => {
+    const order = await db.orders.get(orderId);
+    if (!order) throw new Error('Venta no encontrada.');
+    if ((order as any).status === 'voided') throw new Error('La venta ya fue anulada.');
+
+    const now = new Date().toISOString();
+    voidedTotal = order.total || 0;
+
+    await db.orders.update(orderId, {
+      status: 'voided',
+      voidedAt: now,
+      voidedBy: actorUser.name || 'Sistema',
+      voidReason: cleanReason,
+    } as any);
+
+    const items = order.items || [];
+    for (const item of items) {
+      await restoreStockForItem(item);
+    }
+
+    const fillLines = items.filter(isFillItem);
+    const subtotal = order.subtotal ?? itemsSubtotal(items);
+    const paidRatio = subtotal > 0 ? order.total / subtotal : 0;
+    const fillPaid = roundMoney(itemsSubtotal(fillLines) * paidRatio);
+    const config = await db.loyaltyConfig.get('global');
+    const multiplier = activeMultiplier(config, order.timestamp);
+
+    if (order.customerId) {
+      const customer = await db.customers.where('dni').equals(order.customerId).first();
+      if (customer && customer.id != null) {
+        const basePoints = Math.floor(Math.max(0, order.total - fillPaid) / 100);
+        const earnedPoints = Math.floor(basePoints * multiplier);
+        if (earnedPoints > 0) {
+          await db.customers.update(customer.id, { points: Math.max(0, (customer.points || 0) - earnedPoints) });
+          await db.loyaltyTransactions.add({
+            customerDni: customer.dni,
+            customerName: customer.name,
+            type: 'adjustment',
+            points: -earnedPoints,
+            description: `Anulación venta #${orderId}: ${cleanReason}`,
+            timestamp: now,
+          });
+        }
+      }
+    }
+
+    if (fillLines.length > 0) {
+      const fills = await db.mugFills.filter(f => f.timestamp === order.timestamp).toArray();
+      for (const fill of fills) {
+        const mug = await db.mugs.get(fill.mugId);
+        if (mug && mug.id != null) {
+          await db.mugs.update(mug.id, {
+            totalMl: Math.max(0, (mug.totalMl || 0) - (fill.volumeMl || 0)),
+            fillCount: Math.max(0, (mug.fillCount || 0) - 1),
+          });
+        }
+        if (fill.ownerDni && fill.points > 0) {
+          const owner = await db.customers.where('dni').equals(fill.ownerDni).first();
+          if (owner && owner.id != null) {
+            await db.customers.update(owner.id, { points: Math.max(0, (owner.points || 0) - fill.points) });
+            await db.loyaltyTransactions.add({
+              customerDni: owner.dni,
+              customerName: owner.name,
+              type: 'adjustment',
+              points: -fill.points,
+              description: `Anulación recarga vaso ${fill.mugCode} (#${orderId})`,
+              timestamp: now,
+            });
+          }
+        }
+        if (fill.id != null) {
+          await db.mugFills.delete(fill.id);
+        }
+      }
+    }
+  });
+
+  try {
+    await LoggerService.audit(
+      'VOID_ORDER',
+      'VENTAS',
+      `Venta #${orderId} anulada ($${voidedTotal.toFixed(2)}): ${cleanReason}`,
+      String(actorUser.id ?? 'system'),
+      actorUser.name ?? 'Sistema'
+    );
+  } catch (e) {
+    console.error('No se pudo auditar la anulación', e);
+  }
 };

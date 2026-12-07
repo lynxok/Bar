@@ -606,7 +606,7 @@ export function Dashboard() {
                 <h3 className="font-black text-2xl text-slate-900">Cobrar Mesa {checkoutTableId}</h3>
                 <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mt-1">Cerrar cuenta y registrar pago</p>
               </div>
-              <button onClick={() => setCheckoutTableId(null)} className="p-3 text-slate-400 hover:bg-white hover:text-rose-500 rounded-full transition-all border border-transparent hover:border-slate-100">
+              <button onClick={() => setCheckoutTableId(null)} aria-label="Cerrar cobro" className="p-3 text-slate-400 hover:bg-white hover:text-rose-500 rounded-full transition-all border border-transparent hover:border-slate-100">
                 <X className="w-7 h-7" />
               </button>
             </div>
