@@ -1,7 +1,9 @@
 import { useState, useEffect, Fragment } from "react";
+import { parseCurrency } from '../lib/format';
 import { isLowStock, isLowStock as isLowStockFn, readLowStockThreshold, saveLowStockThreshold } from '../lib/stock';
 import { PurchaseListModal } from '../components/PurchaseListModal';
 import { BulkCostModal } from '../components/BulkCostModal';
+import { CsvImportModal } from '../components/CsvImportModal';
 import {
   Package,
   ArrowUpRight,
@@ -57,6 +59,7 @@ export function Inventory() {
   const setLowStockThreshold = (n: number) => { setLowStockThresholdState(n); saveLowStockThreshold(n); };
   const [isPurchaseListOpen, setIsPurchaseListOpen] = useState(false);
   const [isBulkCostOpen, setIsBulkCostOpen] = useState(false);
+  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [newProductMinStock, setNewProductMinStock] = useState<number | ''>('');
   const { setLowStockCount } = useAlerts();
@@ -66,9 +69,10 @@ export function Inventory() {
   const [newProductCategory, setNewProductCategory] = useState(INITIAL_CATEGORIES[0]);
   const [newProductSKU, setNewProductSKU] = useState('');
   const [newProductBarcode, setNewProductBarcode] = useState('');
-  const [newProductPrice, setNewProductPrice] = useState<number | ''>('');
-  const [newProductTakeawayPrice, setNewProductTakeawayPrice] = useState<number | ''>('');
-  const [newProductCost, setNewProductCost] = useState<number | ''>('');
+  const [newProductPrice, setNewProductPrice] = useState<string>('');
+  const [newProductTakeawayPrice, setNewProductTakeawayPrice] = useState<string>('');
+  const [hasDifferentTakeawayPrice, setHasDifferentTakeawayPrice] = useState<boolean>(false);
+  const [newProductCost, setNewProductCost] = useState<string>('');
   const [newProductStock, setNewProductStock] = useState(0);
   const [newProductUnit, setNewProductUnit] = useState('Unidades');
   const [newProductIsMenuAvailable, setNewProductIsMenuAvailable] = useState(true);
@@ -221,14 +225,20 @@ export function Inventory() {
   };
 
   const handleCreateProduct = async () => {
+    const parsedPrice = parseCurrency(newProductPrice);
+    const parsedTakeawayPrice = hasDifferentTakeawayPrice
+      ? (newProductTakeawayPrice.trim() === '' ? parsedPrice : parseCurrency(newProductTakeawayPrice))
+      : parsedPrice;
+    const parsedCost = ingredients.length > 0 ? recipeCost : parseCurrency(newProductCost);
+
     const newProduct = {
       name: newProductName,
       category: newProductCategory,
       sku: newProductSKU,
       barcode: newProductBarcode,
-      price: Number(newProductPrice) || 0,
-      takeawayPrice: Number(newProductTakeawayPrice) || 0,
-      cost: ingredients.length > 0 ? recipeCost : (Number(newProductCost) || 0),
+      price: parsedPrice,
+      takeawayPrice: parsedTakeawayPrice,
+      cost: parsedCost,
       stock: newProductStock,
       minStock: newProductMinStock === '' ? undefined : Number(newProductMinStock),
       unit: newProductUnit,
@@ -252,8 +262,10 @@ export function Inventory() {
     setNewProductBarcode('');
     setNewProductPrice('');
     setNewProductTakeawayPrice('');
+    setHasDifferentTakeawayPrice(false);
     setNewProductCost('');
     setNewProductStock(0);
+    setNewProductMinStock('');
     setIngredients([]);
     setNewProductVariants([]);
     setIsCreateModalOpen(false);
@@ -278,7 +290,10 @@ export function Inventory() {
             <Percent className="h-4 w-4 text-brand dark:text-emerald-400" />
             {selectedIds.length > 0 ? `Ajustar costos % (${selectedIds.length})` : 'Ajustar costos %'}
           </button>
-          <button className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-label-caps text-xs sm:text-xs font-bold text-slate-700 dark:text-zinc-200 bg-white dark:bg-dark-muted hover:bg-slate-50 dark:hover:bg-dark-muted transition-all">
+          <button
+            onClick={() => setIsCsvImportOpen(true)}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-label-caps text-xs sm:text-xs font-bold text-slate-700 dark:text-zinc-200 bg-white dark:bg-dark-muted hover:bg-slate-50 dark:hover:bg-dark-muted transition-all cursor-pointer"
+          >
             <Upload className="h-4 w-4" />
             Importar CSV
           </button>
@@ -911,6 +926,10 @@ export function Inventory() {
         <PurchaseListModal products={products} threshold={lowStockThreshold} onClose={() => setIsPurchaseListOpen(false)} />
       )}
 
+      {isCsvImportOpen && (
+        <CsvImportModal onClose={() => setIsCsvImportOpen(false)} />
+      )}
+
       {isBulkCostOpen && (
         <BulkCostModal
           isOpen={isBulkCostOpen}
@@ -1186,16 +1205,32 @@ export function Inventory() {
                     </div>
                   ) : (
                     <div className="space-y-4">
+                      <label htmlFor="hasDifferentTakeawayPrice" className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer select-none dark:bg-[var(--color-paper-subtle)] dark:border-white/10">
+                        <input
+                          type="checkbox"
+                          id="hasDifferentTakeawayPrice"
+                          checked={hasDifferentTakeawayPrice}
+                          onChange={(e) => setHasDifferentTakeawayPrice(e.target.checked)}
+                          className="w-4 h-4 text-brand border-slate-300 rounded focus:ring-brand cursor-pointer dark:text-emerald-400"
+                        />
+                        <div>
+                          <span className="text-sm font-bold text-slate-700 dark:text-zinc-200">Precio distinto para llevar</span>
+                          <span className="block text-xs text-slate-500 dark:text-zinc-400">Si está destildado, usa el mismo precio de consumo en el local.</span>
+                        </div>
+                      </label>
+
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 dark:text-zinc-400">Precio Local</label>
                           <div className="relative">
                             <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 font-bold dark:text-zinc-400">$</span>
                             <input 
-                              type="number" 
+                              type="text"
+                              inputMode="decimal"
                               placeholder="0.00" 
                               value={newProductPrice}
-                              onChange={(e) => setNewProductPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => setNewProductPrice(e.target.value)}
                               className="w-full bg-slate-50 border border-slate-200 text-slate-800 pl-6 pr-2 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-brand outline-none font-medium dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100" 
                             />
                           </div>
@@ -1205,11 +1240,14 @@ export function Inventory() {
                           <div className="relative">
                             <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 font-bold dark:text-zinc-400">$</span>
                             <input 
-                              type="number" 
-                              placeholder="0.00" 
-                              value={newProductTakeawayPrice}
-                              onChange={(e) => setNewProductTakeawayPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                              className="w-full bg-slate-50 border border-slate-200 text-slate-800 pl-6 pr-2 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-brand outline-none font-medium dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100" 
+                              type="text"
+                              inputMode="decimal"
+                              placeholder={hasDifferentTakeawayPrice ? '0.00' : 'Igual al local'}
+                              value={hasDifferentTakeawayPrice ? newProductTakeawayPrice : newProductPrice}
+                              disabled={!hasDifferentTakeawayPrice}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => setNewProductTakeawayPrice(e.target.value)}
+                              className="w-full bg-slate-50 border border-slate-200 text-slate-800 pl-6 pr-2 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-brand outline-none font-medium disabled:bg-slate-200 disabled:text-slate-500 dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100 dark:disabled:bg-white/5 dark:disabled:text-zinc-500" 
                             />
                           </div>
                         </div>
@@ -1218,11 +1256,13 @@ export function Inventory() {
                           <div className="relative">
                             <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 font-bold dark:text-zinc-400">$</span>
                             <input 
-                              type="number" 
+                              type="text"
+                              inputMode="decimal"
                               placeholder="0.00" 
                               value={ingredients.length > 0 ? recipeCost.toFixed(2) : newProductCost}
                               disabled={ingredients.length > 0}
-                              onChange={(e) => setNewProductCost(e.target.value === '' ? '' : Number(e.target.value))}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => setNewProductCost(e.target.value)}
                               className="w-full bg-slate-50 border border-slate-200 text-slate-850 pl-6 pr-2 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-brand outline-none font-medium disabled:bg-slate-200 disabled:text-slate-500 dark:bg-[var(--color-paper-subtle)] dark:border-white/10" 
                             />
                           </div>

@@ -134,7 +134,7 @@ export default function Delivery() {
           name: product.name,
           qty: 1,
           price: product.price,
-          takeawayPrice: product.takeawayPrice,
+          takeawayPrice: product.takeawayPrice > 0 ? product.takeawayPrice : product.price,
         },
       ];
     });
@@ -176,7 +176,7 @@ export default function Delivery() {
           items: cart.map((i) => ({
             name: i.name,
             qty: i.qty,
-            price: i.takeawayPrice ?? i.price,
+            price: (i.takeawayPrice && i.takeawayPrice > 0) ? i.takeawayPrice : i.price,
             notes: i.notes,
           })),
           status: 'pending',
@@ -430,7 +430,7 @@ export default function Delivery() {
                           {item.qty}x {item.name}
                         </span>
                         <span className="text-zinc-400">
-                          ${((item.takeawayPrice ?? item.price) * item.qty).toLocaleString('es-AR')}
+                          ${(((item.takeawayPrice && item.takeawayPrice > 0) ? item.takeawayPrice : item.price) * item.qty).toLocaleString('es-AR')}
                         </span>
                       </li>
                     ))}
@@ -626,7 +626,7 @@ export default function Delivery() {
                     >
                       <div className="text-sm font-medium text-zinc-100 truncate">{p.name}</div>
                       <div className="text-xs text-amber-400">
-                        ${(p.takeawayPrice ?? p.price).toLocaleString('es-AR')}
+                        ${(p.takeawayPrice > 0 ? p.takeawayPrice : p.price).toLocaleString('es-AR')}
                       </div>
                     </button>
                   ))}

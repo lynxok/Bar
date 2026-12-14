@@ -82,7 +82,8 @@ export function POS() {
   });
 
   const addToCart = (product: any) => {
-    const currentPrice = orderType === 'takeaway' ? product.takeawayPrice : product.price;
+    const effectiveTakeaway = product.takeawayPrice > 0 ? product.takeawayPrice : product.price;
+    const currentPrice = orderType === 'takeaway' ? effectiveTakeaway : product.price;
     setCart(prev => {
       const exists = prev.find(i => i.id === product.id.toString());
       if (exists) {
@@ -228,7 +229,8 @@ export function POS() {
             </div>
           ) : (
             filteredProducts.map(product => {
-              const currentPrice = orderType === 'takeaway' ? product.takeawayPrice : product.price;
+              const effectiveTakeaway = product.takeawayPrice > 0 ? product.takeawayPrice : product.price;
+              const currentPrice = orderType === 'takeaway' ? effectiveTakeaway : product.price;
               const inCart = cart.find(i => i.id === product.id?.toString());
               return (
                 <button
