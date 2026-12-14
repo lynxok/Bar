@@ -1,5 +1,8 @@
 import { useState, useEffect, Fragment } from "react";
 import { parseCurrency } from '../lib/format';
+import { getStoredUser, isAdminRole, verifyAdminPassword } from '../lib/auth';
+import { createBackup } from '../lib/backup';
+import { getIpc } from '../lib/ipc';
 import { isLowStock, isLowStock as isLowStockFn, readLowStockThreshold, saveLowStockThreshold } from '../lib/stock';
 import { PurchaseListModal } from '../components/PurchaseListModal';
 import { BulkCostModal } from '../components/BulkCostModal';
@@ -42,7 +45,7 @@ export const INITIAL_CATEGORIES = [
 ];
 
 export function Inventory() {
-  const { products, addProduct, updateProduct } = useStore();
+  const { products, addProduct, updateProduct, deleteProduct } = useStore();
   const [categories, setCategories] = useState(INITIAL_CATEGORIES);
   const [searchTerm, setSearchTerm] = useState('');
   const [barcodeSearch, setBarcodeSearch] = useState('');
@@ -60,6 +63,13 @@ export function Inventory() {
   const [isPurchaseListOpen, setIsPurchaseListOpen] = useState(false);
   const [isBulkCostOpen, setIsBulkCostOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
+  const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isClearAllOpen, setIsClearAllOpen] = useState(false);
+  const [clearAdminName, setClearAdminName] = useState('');
+  const [clearAdminPassword, setClearAdminPassword] = useState('');
+  const [clearError, setClearError] = useState<string | null>(null);
+  const [isClearingAll, setIsClearingAll] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [newProductMinStock, setNewProductMinStock] = useState<number | ''>('');
   const { setLowStockCount } = useAlerts();
@@ -289,6 +299,29 @@ export function Inventory() {
           >
             <Percent className="h-4 w-4 text-brand dark:text-emerald-400" />
             {selectedIds.length > 0 ? `Ajustar costos % (${selectedIds.length})` : 'Ajustar costos %'}
+          </button>
+          {selectedIds.length > 0 && (
+            <button
+              onClick={() => setIsBulkDeleteConfirmOpen(true)}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-rose-200 dark:border-rose-900/60 rounded-lg font-label-caps text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition-all cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" />
+              Eliminar seleccionados ({selectedIds.length})
+            </button>
+          )}
+          <button
+            onClick={() => {
+              const u = getStoredUser();
+              setClearAdminName(u && isAdminRole(u.role) ? u.name : '');
+              setClearAdminPassword('');
+              setClearError(null);
+              setIsClearAllOpen(true);
+            }}
+            disabled={products.length === 0}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-rose-200 dark:border-rose-900/60 rounded-lg font-label-caps text-xs font-bold text-rose-700 dark:text-rose-300 bg-white dark:bg-dark-muted hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer disabled:opacity-40"
+          >
+            <Trash2 className="h-4 w-4" />
+            Vaciar inventario
           </button>
           <button
             onClick={() => setIsCsvImportOpen(true)}
@@ -928,6 +961,120 @@ export function Inventory() {
 
       {isCsvImportOpen && (
         <CsvImportModal onClose={() => setIsCsvImportOpen(false)} />
+      )}
+
+      {isBulkDeleteConfirmOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => !isBulkDeleting && setIsBulkDeleteConfirmOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-200 dark:bg-[var(--bg-surface)] dark:border-white/10 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-bold text-lg text-slate-800 dark:text-zinc-100">Eliminar {selectedIds.length} producto(s)</h3>
+            <p className="text-sm text-slate-600 dark:text-zinc-300">
+              Se eliminarán los {selectedIds.length} productos seleccionados del inventario. Esta acción no se puede deshacer.
+            </p>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                onClick={() => setIsBulkDeleteConfirmOpen(false)}
+                disabled={isBulkDeleting}
+                className="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 dark:text-zinc-300"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={async () => {
+                  setIsBulkDeleting(true);
+                  try {
+                    await Promise.all(selectedIds.map(id => deleteProduct(id)));
+                    await LoggerService.audit('DELETE', 'INVENTORY', `Eliminación en lote: ${selectedIds.length} producto(s)`);
+                    setSelectedIds([]);
+                    setIsBulkDeleteConfirmOpen(false);
+                  } finally {
+                    setIsBulkDeleting(false);
+                  }
+                }}
+                disabled={isBulkDeleting}
+                className="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {isBulkDeleting ? 'Eliminando...' : 'Eliminar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isClearAllOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => !isClearingAll && setIsClearAllOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-200 dark:bg-[var(--bg-surface)] dark:border-white/10 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
+              <AlertTriangle className="w-5 h-5" />
+              <h3 className="font-bold text-lg">Vaciar inventario</h3>
+            </div>
+            <p className="text-sm text-slate-600 dark:text-zinc-300">
+              Se eliminarán todos los <strong>{products.length}</strong> productos del inventario. Ingresá las credenciales de un <strong>Administrador</strong> para confirmar.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-1 dark:text-zinc-400">Usuario Administrador</label>
+                <input
+                  type="text"
+                  value={clearAdminName}
+                  onChange={(e) => setClearAdminName(e.target.value)}
+                  placeholder="Usuario admin"
+                  className="w-full bg-slate-50 border border-slate-200 text-slate-800 px-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-rose-500 dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-1 dark:text-zinc-400">Contraseña Administrador</label>
+                <input
+                  type="password"
+                  value={clearAdminPassword}
+                  onChange={(e) => setClearAdminPassword(e.target.value)}
+                  placeholder="Contraseña"
+                  className="w-full bg-slate-50 border border-slate-200 text-slate-800 px-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-rose-500 dark:bg-[var(--color-paper-subtle)] dark:border-white/10 dark:text-zinc-100"
+                />
+              </div>
+              {clearError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-300">
+                  {clearError}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                onClick={() => setIsClearAllOpen(false)}
+                disabled={isClearingAll}
+                className="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 dark:text-zinc-300"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={async () => {
+                  setClearError(null);
+                  setIsClearingAll(true);
+                  try {
+                    const check = await verifyAdminPassword(clearAdminName, clearAdminPassword);
+                    if (!check.ok) {
+                      setClearError(check.error || 'Credenciales inválidas.');
+                      return;
+                    }
+                    if (getIpc()) {
+                      await createBackup('prerestore');
+                    }
+                    const allIds = products.map(p => p.id).filter((id): id is number => id != null);
+                    await Promise.all(allIds.map(id => deleteProduct(id)));
+                    await LoggerService.audit('DELETE', 'INVENTORY', `Inventario vaciado por ${clearAdminName}: ${allIds.length} producto(s)`);
+                    setSelectedIds([]);
+                    setIsClearAllOpen(false);
+                  } finally {
+                    setIsClearingAll(false);
+                  }
+                }}
+                disabled={isClearingAll || !clearAdminName.trim() || !clearAdminPassword}
+                className="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {isClearingAll ? 'Vaciando...' : 'Vaciar inventario'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {isBulkCostOpen && (

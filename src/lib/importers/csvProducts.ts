@@ -30,6 +30,10 @@ const HEADER_ALIASES: Record<string, keyof ImportedProduct | 'takeawayPrice'> = 
   stkmin: 'minStock',
   stockminimo: 'minStock',
   minstock: 'minStock',
+  image: 'image',
+  imagen: 'image',
+  foto: 'image',
+  imageurl: 'image',
 };
 
 function normalizeHeader(raw: string): string {
@@ -125,6 +129,7 @@ export function parseProductsCsv(csvText: string, fileName = 'productos.csv'): I
     const unit = row.unit?.trim() || 'Unidades';
     const rawMinStock = row.minStock ? parseCurrency(row.minStock) : 0;
     const minStock = rawMinStock > 0 ? rawMinStock : undefined;
+    const image = row.image?.trim() || undefined;
 
     if (price === 0) zeroPriceCount++;
     categoriesSet.add(category);
@@ -140,6 +145,7 @@ export function parseProductsCsv(csvText: string, fileName = 'productos.csv'): I
       cost,
       price,
       takeawayPrice,
+      image,
       status: 'active',
     });
   }

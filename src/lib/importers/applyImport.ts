@@ -29,6 +29,7 @@ export interface ImportedProduct {
   price: number;
   takeawayPrice: number;
   description?: string;
+  image?: string;
   status: string;
 }
 
@@ -169,6 +170,7 @@ export async function applyLegacyImport(
           price: p.price,
           takeawayPrice: p.takeawayPrice,
           description: p.description,
+          image: p.image,
           status: p.status || 'active',
           priceHistory: [],
         };
@@ -200,6 +202,7 @@ export async function applyLegacyImport(
             category: p.category,
             unit: p.unit,
             barcode: p.barcode ?? existing.barcode,
+            image: p.image ?? existing.image,
             priceHistory,
           });
           result.productsUpdated++;

@@ -50,4 +50,13 @@ describe('parseProductsCsv', () => {
     expect(gin.price).toBe(0);
     expect(gin.takeawayPrice).toBe(0);
   });
+
+  it('soporta columna Image opcional', () => {
+    const csv = [
+      'ItemName;Barcode;Quantity;StockPrice;SalePrice;Category;Unidad;StkMin;Image',
+      'Patagonia 24.7;7792798002399;10;0;4500;Cervezas;;0;https://images.openfoodfacts.org/patagonia.jpg',
+    ].join('\n');
+    const preview = parseProductsCsv(csv, 'test.csv');
+    expect(preview.data.products[0].image).toBe('https://images.openfoodfacts.org/patagonia.jpg');
+  });
 });
