@@ -11,6 +11,7 @@ export interface Product {
   sku: string;
   barcode?: string;
   category: string;
+  provider?: string;
   stock: number;
   unit: string;
   price: number;

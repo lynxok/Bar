@@ -6,6 +6,7 @@ import { getIpc } from '../lib/ipc';
 import { isLowStock, isLowStock as isLowStockFn, readLowStockThreshold, saveLowStockThreshold } from '../lib/stock';
 import { PurchaseListModal } from '../components/PurchaseListModal';
 import { BulkCostModal } from '../components/BulkCostModal';
+import { BulkPriceModal } from '../components/BulkPriceModal';
 import { CsvImportModal } from '../components/CsvImportModal';
 import {
   Package,
@@ -27,7 +28,8 @@ import {
   Search,
   Layers,
   History,
-  Percent
+  Percent,
+  DollarSign
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { formatMoney } from "../lib/format";
@@ -62,6 +64,7 @@ export function Inventory() {
   const setLowStockThreshold = (n: number) => { setLowStockThresholdState(n); saveLowStockThreshold(n); };
   const [isPurchaseListOpen, setIsPurchaseListOpen] = useState(false);
   const [isBulkCostOpen, setIsBulkCostOpen] = useState(false);
+  const [isBulkPriceOpen, setIsBulkPriceOpen] = useState(false);
   const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
@@ -77,6 +80,7 @@ export function Inventory() {
   // New Product Modal State
   const [newProductName, setNewProductName] = useState('');
   const [newProductCategory, setNewProductCategory] = useState(INITIAL_CATEGORIES[0]);
+  const [newProductProvider, setNewProductProvider] = useState('');
   const [newProductSKU, setNewProductSKU] = useState('');
   const [newProductBarcode, setNewProductBarcode] = useState('');
   const [newProductPrice, setNewProductPrice] = useState<string>('');
@@ -91,7 +95,7 @@ export function Inventory() {
   const [stockStatusFilter, setStockStatusFilter] = useState('Todos los Estados');
 
   const [editingRowId, setEditingRowId] = useState<number | string | null>(null);
-  const [editForm, setEditForm] = useState<{ name: string; sku: string; barcode: string; price: number; takeawayPrice: number; stock: number; unit: string; cost: number; status: string; minStock: number | '' }>({ name: '', sku: '', barcode: '', price: 0, takeawayPrice: 0, stock: 0, unit: 'Unidades', cost: 0, status: 'active', minStock: '' });
+  const [editForm, setEditForm] = useState<{ name: string; sku: string; barcode: string; provider: string; price: number; takeawayPrice: number; stock: number; unit: string; cost: number; status: string; minStock: number | '' }>({ name: '', sku: '', barcode: '', provider: '', price: 0, takeawayPrice: 0, stock: 0, unit: 'Unidades', cost: 0, status: 'active', minStock: '' });
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({'2': true});
   const [historyModalItem, setHistoryModalItem] = useState<any>(null);
 
@@ -107,12 +111,17 @@ export function Inventory() {
     setLowStockCount(count);
   }, [products, lowStockThreshold, setLowStockCount]);
 
+  const knownProviders = Array.from(
+    new Set(products.map(p => (p.provider || '').trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
   const startEditing = (product: any) => {
     setEditingRowId(product.id);
     setEditForm({ 
       name: product.name || '',
       sku: product.sku || '',
       barcode: product.barcode || '',
+      provider: product.provider || '',
       price: product.price || 0, 
       takeawayPrice: product.takeawayPrice || 0,
       stock: product.stock || 0,
@@ -136,6 +145,7 @@ export function Inventory() {
           name: editForm.name,
           sku: editForm.sku,
           barcode: editForm.barcode,
+          provider: editForm.provider.trim() || undefined,
           price: editForm.price,
           takeawayPrice: editForm.takeawayPrice,
           stock: editForm.stock,
@@ -201,13 +211,14 @@ export function Inventory() {
     const barcodeMatch = (p.barcode || '').includes(searchTerm);
     const nameMatch = p.name.toLowerCase().includes(searchLower);
     const skuMatch = p.sku.toLowerCase().includes(searchLower);
+    const providerMatch = (p.provider || '').toLowerCase().includes(searchLower);
     const variantsMatch = p.variants?.some(v => 
       v.name.toLowerCase().includes(searchLower) || 
       v.sku.toLowerCase().includes(searchLower) ||
       (v.barcode || '').includes(searchTerm)
     );
 
-    return matchCategory && matchStock && (searchTerm === '' || nameMatch || skuMatch || barcodeMatch || variantsMatch);
+    return matchCategory && matchStock && (searchTerm === '' || nameMatch || skuMatch || barcodeMatch || providerMatch || variantsMatch);
   });
 
   const handleAddIngredient = () => {
@@ -244,6 +255,7 @@ export function Inventory() {
     const newProduct = {
       name: newProductName,
       category: newProductCategory,
+      provider: newProductProvider.trim() || undefined,
       sku: newProductSKU,
       barcode: newProductBarcode,
       price: parsedPrice,
@@ -293,6 +305,13 @@ export function Inventory() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <button
+            onClick={() => setIsBulkPriceOpen(true)}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-brand/30 dark:border-emerald-700/60 rounded-lg font-label-caps text-xs sm:text-xs font-bold text-brand dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/50 transition-all cursor-pointer"
+          >
+            <DollarSign className="h-4 w-4" />
+            {selectedIds.length > 0 ? `Aumentar precios (${selectedIds.length})` : 'Aumentar precios'}
+          </button>
           <button
             onClick={() => setIsBulkCostOpen(true)}
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-label-caps text-xs sm:text-xs font-bold text-slate-700 dark:text-zinc-200 bg-white dark:bg-dark-muted hover:bg-slate-50 dark:hover:bg-dark-muted transition-all cursor-pointer"
@@ -1088,6 +1107,25 @@ export function Inventory() {
           onApplied={() => setSelectedIds([])}
         />
       )}
+
+      {isBulkPriceOpen && (
+        <BulkPriceModal
+          isOpen={isBulkPriceOpen}
+          onClose={() => setIsBulkPriceOpen(false)}
+          products={products}
+          categories={allCategories}
+          providers={knownProviders}
+          selectedIds={selectedIds}
+          updateProduct={updateProduct}
+          onApplied={() => setSelectedIds([])}
+        />
+      )}
+
+      <datalist id="inventory-providers-list">
+        {knownProviders.map(prov => (
+          <option key={prov} value={prov} />
+        ))}
+      </datalist>
 
       {isCreateModalOpen && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">

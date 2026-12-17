@@ -75,4 +75,34 @@ describe('Inventario — stock mínimo general/particular y ajuste masivo de cos
     const jugo = await db.products.where('sku').equals('JUG').first();
     expect(jugo?.cost).toBe(500);
   });
+
+  it('permite aumentar precios por proveedor en pesos ($) y guarda historial', async () => {
+    await db.products.bulkAdd([
+      { name: 'Quilmes 1L', sku: 'Q1L', category: 'Cervezas', provider: 'Quilmes', stock: 10, unit: 'Unidades', price: 2000, takeawayPrice: 1800, cost: 1000, status: 'active' },
+      { name: 'Coca 500', sku: 'C500', category: 'Gaseosas', provider: 'Coca-Cola', stock: 10, unit: 'Unidades', price: 1500, takeawayPrice: 1500, cost: 700, status: 'active' },
+    ]);
+
+    wrap(<Inventory />);
+    expect(await screen.findByText('Quilmes 1L')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Aumentar precios'));
+    expect(await screen.findByText('Aumentar o ajustar precios')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Aplicar sobre'), { target: { value: 'provider' } });
+    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Quilmes' } });
+    fireEvent.change(screen.getByLabelText('Modo'), { target: { value: 'amount' } });
+    fireEvent.change(screen.getByLabelText('Variación ($)'), { target: { value: '500' } });
+
+    expect(await screen.findByText('Vista previa: 1 producto(s) a actualizar')).toBeTruthy();
+    fireEvent.click(screen.getByText('Aplicar ajuste (1)'));
+
+    await waitFor(async () => {
+      const quilmes = await db.products.where('sku').equals('Q1L').first();
+      expect(quilmes?.price).toBe(2500);
+      expect(quilmes?.takeawayPrice).toBe(2300);
+      expect(quilmes?.priceHistory?.length).toBe(1);
+    });
+    const coca = await db.products.where('sku').equals('C500').first();
+    expect(coca?.price).toBe(1500);
+  });
 });

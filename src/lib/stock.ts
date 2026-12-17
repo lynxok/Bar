@@ -158,3 +158,196 @@ export function planBulkCostAdjustment(
 
   return { changes, zeroCostSkipped, recipeSkipped };
 }
+
+export type PriceAdjustmentTarget = 'both' | 'price' | 'takeawayPrice' | 'cost';
+export type PriceAdjustmentMode = 'percent' | 'amount';
+export type PriceRoundingStep = 0 | 10 | 50 | 100;
+
+export type PriceAdjustmentScope =
+  | { type: 'all' }
+  | { type: 'provider'; provider: string }
+  | { type: 'category'; category: string }
+  | { type: 'single'; id: number }
+  | { type: 'ids'; ids: number[] };
+
+export interface PriceAdjustmentChange {
+  id: number;
+  name: string;
+  category: string;
+  provider?: string;
+  oldPrice?: number;
+  newPrice?: number;
+  oldTakeawayPrice?: number;
+  newTakeawayPrice?: number;
+  oldCost?: number;
+  newCost?: number;
+  viaRecipe?: boolean;
+}
+
+export interface PriceAdjustmentPlan {
+  changes: PriceAdjustmentChange[];
+  zeroSkipped: number;
+  recipeSkipped: number;
+}
+
+const applyAdjustmentValue = (
+  base: number,
+  mode: PriceAdjustmentMode,
+  value: number,
+  rounding: PriceRoundingStep
+): number => {
+  const raw = mode === 'percent' ? base * (1 + value / 100) : base + value;
+  const clamped = Math.max(0, raw);
+  if (rounding > 0) {
+    return Math.max(0, Math.round(clamped / rounding) * rounding);
+  }
+  return roundMoney(clamped);
+};
+
+/** Calcula el ajuste masivo o individual de precios (salón, takeaway, ambos o costo) en % o $. */
+export function planBulkPriceAdjustment(
+  products: Product[],
+  params: {
+    target: PriceAdjustmentTarget;
+    mode: PriceAdjustmentMode;
+    value: number;
+    scope: PriceAdjustmentScope;
+    rounding?: PriceRoundingStep;
+    recalculateRecipes?: boolean;
+  }
+): PriceAdjustmentPlan {
+  const { target, mode, value, scope, rounding = 0, recalculateRecipes = true } = params;
+  if (!Number.isFinite(value) || value === 0 || (mode === 'percent' && value <= -100)) {
+    return { changes: [], zeroSkipped: 0, recipeSkipped: 0 };
+  }
+
+  const inScope = (p: Product): boolean => {
+    if (scope.type === 'all') return true;
+    if (scope.type === 'provider') {
+      return (p.provider || '').trim().toLowerCase() === scope.provider.trim().toLowerCase();
+    }
+    if (scope.type === 'category') return p.category === scope.category;
+    if (scope.type === 'single') return p.id === scope.id;
+    return p.id != null && scope.ids.includes(p.id);
+  };
+
+  let zeroSkipped = 0;
+  let recipeSkipped = 0;
+  const changes: PriceAdjustmentChange[] = [];
+
+  if (target === 'cost') {
+    const newCostById = new Map<number, number>();
+    const newCostByName = new Map<string, number>();
+
+    for (const p of products) {
+      if (p.id == null) continue;
+      const hasRecipe = Array.isArray(p.recipe) && p.recipe.length > 0;
+      const baseCost = Number(p.cost) || 0;
+      if (!inScope(p)) {
+        newCostById.set(p.id, baseCost);
+        newCostByName.set(p.name, baseCost);
+        continue;
+      }
+      if (hasRecipe) {
+        recipeSkipped++;
+        newCostById.set(p.id, baseCost);
+        newCostByName.set(p.name, baseCost);
+        continue;
+      }
+      if (mode === 'percent' && baseCost <= 0) {
+        zeroSkipped++;
+        newCostById.set(p.id, baseCost);
+        newCostByName.set(p.name, baseCost);
+        continue;
+      }
+      const next = applyAdjustmentValue(baseCost, mode, value, rounding);
+      newCostById.set(p.id, next);
+      newCostByName.set(p.name, next);
+      if (next !== baseCost) {
+        changes.push({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          provider: p.provider,
+          oldCost: baseCost,
+          newCost: next,
+        });
+      }
+    }
+
+    if (recalculateRecipes) {
+      for (const p of products) {
+        if (p.id == null || !Array.isArray(p.recipe) || p.recipe.length === 0) continue;
+        const oldCost = Number(p.cost) || 0;
+        const computed = roundMoney(
+          p.recipe.reduce((acc, ing) => {
+            const unitCost =
+              (ing.ingredientId ? newCostById.get(ing.ingredientId) : undefined) ??
+              newCostByName.get(ing.name) ??
+              0;
+            return acc + (Number(ing.quantity) || 0) * unitCost;
+          }, 0)
+        );
+        if (computed !== oldCost) {
+          changes.push({
+            id: p.id,
+            name: p.name,
+            category: p.category,
+            provider: p.provider,
+            oldCost,
+            newCost: computed,
+            viaRecipe: true,
+          });
+        }
+      }
+    }
+
+    return { changes, zeroSkipped, recipeSkipped };
+  }
+
+  for (const p of products) {
+    if (p.id == null || !inScope(p)) continue;
+    const oldPrice = Number(p.price) || 0;
+    const oldTakeaway = Number(p.takeawayPrice) || 0;
+    const updateSalon = target === 'both' || target === 'price';
+    const updateTakeaway = target === 'both' || target === 'takeawayPrice';
+
+    let newPrice = oldPrice;
+    let newTakeaway = oldTakeaway;
+    let skippedZero = false;
+
+    if (updateSalon) {
+      if (mode === 'percent' && oldPrice <= 0) {
+        skippedZero = true;
+      } else {
+        newPrice = applyAdjustmentValue(oldPrice, mode, value, rounding);
+      }
+    }
+    if (updateTakeaway) {
+      if (mode === 'percent' && oldTakeaway <= 0) {
+        skippedZero = true;
+      } else {
+        newTakeaway = applyAdjustmentValue(oldTakeaway, mode, value, rounding);
+      }
+    }
+
+    const salonChanged = updateSalon && newPrice !== oldPrice;
+    const takeawayChanged = updateTakeaway && newTakeaway !== oldTakeaway;
+
+    if (!salonChanged && !takeawayChanged) {
+      if (skippedZero) zeroSkipped++;
+      continue;
+    }
+
+    changes.push({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      provider: p.provider,
+      ...(salonChanged ? { oldPrice, newPrice } : {}),
+      ...(takeawayChanged ? { oldTakeawayPrice: oldTakeaway, newTakeawayPrice: newTakeaway } : {}),
+    });
+  }
+
+  return { changes, zeroSkipped, recipeSkipped };
+}
