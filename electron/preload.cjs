@@ -10,11 +10,12 @@ const INVOKE = [
   'auth-login', 'auth-me', 'auth-logout', 'auth-needs-setup', 'auth-setup-superadmin', 'auth-hash-password', 'auth-user-changed',
   'get-public-base-url', 'get-update-state',
   'printer-config-get', 'printer-config-set', 'printers-list', 'print-lines',
+  'scanner-config-get', 'scanner-config-set',
   'mp-status', 'mp-set-token', 'mp-clear', 'mp-create-qr', 'mp-check',
   'backup-write', 'backup-list', 'backup-read', 'backup-export', 'backup-import-dialog', 'backup-open-folder', 'backup-mirror-get', 'backup-mirror-choose', 'backup-mirror-clear',
   'importers-list', 'importers-inspect-dialog',
 ];
-const ON = ['db-request', 'update-available', 'update-not-available', 'download-progress', 'update-downloaded', 'update-error'];
+const ON = ['db-request', 'scanner-focus', 'update-available', 'update-not-available', 'download-progress', 'update-downloaded', 'update-error'];
 
 const check = (list, channel) => {
   if (!list.includes(channel)) throw new Error(`Canal IPC no permitido: ${channel}`);

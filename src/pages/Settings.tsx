@@ -12,6 +12,7 @@ import InvoiceDesignSettings from "../components/InvoiceDesignSettings";
 import { BackupPanel } from "../components/BackupPanel";
 import { LegacyImportPanel } from "../components/LegacyImportPanel";
 import { PrinterSettings } from "../components/PrinterSettings";
+import { BarcodeScannerSettings } from "../components/BarcodeScannerSettings";
 import { MercadoPagoSettings } from "../components/payments/MercadoPagoSettings";
 import { getStoredUser, isAdminRole } from "../lib/auth";
 import { Button } from "../components/ui/Button";
@@ -338,6 +339,17 @@ export function Settings() {
           </button>
         )}
         <button
+          onClick={() => setActiveTab('scanner')}
+          className={cn(
+            "px-6 py-3 font-bold text-sm border-b-2 transition-all whitespace-nowrap",
+            activeTab === 'scanner'
+              ? "border-brand dark:border-emerald-500 text-brand dark:text-emerald-400"
+              : "border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-zinc-200"
+          )}
+        >
+          Lector de Barras
+        </button>
+        <button
           onClick={() => setActiveTab('updates')}
           className={cn(
             "px-6 py-3 font-bold text-sm border-b-2 transition-all whitespace-nowrap",
@@ -561,6 +573,8 @@ export function Settings() {
       )}
 
       {activeTab === 'printers' && isElectron && <PrinterSettings />}
+
+      {activeTab === 'scanner' && <BarcodeScannerSettings />}
 
       {activeTab === 'updates' && (
         <div className="space-y-8 animate-in fade-in duration-200">

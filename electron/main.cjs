@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, globalShortcut } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
@@ -647,6 +647,14 @@ ipcMain.on('get-app-version', (event) => {
 app.whenReady().then(() => {
   startExpressServer();
   createWindow();
+  applyScannerConfig(loadScannerConfig());
+});
+
+app.on('will-quit', () => {
+  if (registeredScannerShortcut) {
+    try { globalShortcut.unregister(registeredScannerShortcut); } catch {}
+    registeredScannerShortcut = null;
+  }
 });
 
 app.on('window-all-closed', () => {
@@ -1460,4 +1468,71 @@ expressApp.post('/api/print', requireAuth, async (req, res) => {
 expressApp.get('/api/print/config', requireAuth, (req, res) => {
   const c = printing.getConfig();
   res.json({ ticketWidth: printing.charsFor('ticket'), header: c.header, footer: c.footer, hasTicketPrinter: !!c.ticketPrinterId });
+});
+
+// ---------- Lector de códigos de barras (foco global por prefijo) ----------
+const scannerConfigPath = path.join(userDataPath, 'scanner-config.json');
+let registeredScannerShortcut = null;
+
+function loadScannerConfig() {
+  try {
+    if (fs.existsSync(scannerConfigPath)) {
+      return JSON.parse(fs.readFileSync(scannerConfigPath, 'utf8'));
+    }
+  } catch {}
+  return { enabled: true, mode: 'auto_hid', prefixShortcut: 'F12', maxInterKeyMs: 50, minLength: 4, focusAppOnScan: true };
+}
+
+function saveScannerConfig(cfg) {
+  try {
+    fs.writeFileSync(scannerConfigPath, JSON.stringify(cfg, null, 2), 'utf8');
+  } catch (e) {
+    writeMainLog('scanner-config-save', e);
+  }
+}
+
+function focusMainWindowForScan() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  win.webContents.send('scanner-focus');
+}
+
+function applyScannerConfig(cfg) {
+  if (registeredScannerShortcut) {
+    try { globalShortcut.unregister(registeredScannerShortcut); } catch {}
+    registeredScannerShortcut = null;
+  }
+  const normalized = {
+    enabled: cfg?.enabled !== false,
+    mode: cfg?.mode === 'prefix' ? 'prefix' : 'auto_hid',
+    prefixShortcut: String(cfg?.prefixShortcut || 'F12').trim(),
+    maxInterKeyMs: Number(cfg?.maxInterKeyMs) || 50,
+    minLength: Number(cfg?.minLength) || 4,
+    focusAppOnScan: cfg?.focusAppOnScan !== false,
+  };
+  let registered = false;
+  if (normalized.enabled && normalized.mode === 'prefix' && normalized.prefixShortcut) {
+    try {
+      registered = globalShortcut.register(normalized.prefixShortcut, focusMainWindowForScan);
+      if (registered) registeredScannerShortcut = normalized.prefixShortcut;
+    } catch (e) {
+      writeMainLog('scanner-shortcut-register', e);
+      registered = false;
+    }
+  }
+  return { ok: true, registered, config: normalized };
+}
+
+ipcMain.handle('scanner-config-get', async (event) => {
+  assertMainWindow(event);
+  return loadScannerConfig();
+});
+
+ipcMain.handle('scanner-config-set', async (event, cfg) => {
+  assertMainWindow(event);
+  const result = applyScannerConfig(cfg || {});
+  saveScannerConfig(result.config);
+  return result;
 });

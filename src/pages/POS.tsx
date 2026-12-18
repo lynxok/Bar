@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useBarcodeScanner } from "../hooks/useBarcodeScanner";
 import { filterKitchenItems } from '../lib/comandas';
 import { computeTotals, taxLabel } from '../lib/pricing';
 import { maybeAutoPrintTicket } from '../lib/printing';
@@ -68,6 +69,7 @@ export function POS() {
 
   // Búsqueda y filtro de categoría funcionales
   const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [activeCategory, setActiveCategory] = useState<string>('Todo');
 
   // Deriva las categorías dinámicamente desde los productos reales
@@ -94,18 +96,34 @@ export function POS() {
     });
   };
 
-  const handleBarcodeLookup = () => {
-    if (!barcodeInput.trim()) return;
+  const handleScannedBarcode = (rawCode: string) => {
+    const code = rawCode.trim().toLowerCase();
+    if (!code) return;
     const found = products.find(
-      p => p.barcode && p.barcode.toLowerCase() === barcodeInput.trim().toLowerCase()
+      (p) =>
+        (p.barcode && p.barcode.trim().toLowerCase() === code) ||
+        (p.sku && p.sku.trim().toLowerCase() === code)
     );
     if (found) {
       addToCart(found);
+      setSearchQuery('');
       setBarcodeInput('');
       setIsScannerOpen(false);
     } else {
-      showToast(`No se encontró producto con código "${barcodeInput}".`, "warning");
+      showToast(`No se encontró producto con código "${rawCode.trim()}".`, "warning");
     }
+  };
+
+  useBarcodeScanner({
+    onFocusInput: () => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    },
+    onScan: handleScannedBarcode,
+  });
+
+  const handleBarcodeLookup = () => {
+    handleScannedBarcode(barcodeInput);
   };
 
   const removeFromCart = (id: string) => {
@@ -159,11 +177,18 @@ export function POS() {
           <div className="flex-1 relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant h-5 w-5" />
             <input
+              ref={searchInputRef}
               className="w-full h-12 pl-12 pr-4 rounded-xl border border-outline-variant focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm font-medium outline-none bg-surface-container-lowest text-on-surface placeholder-slate-400"
               placeholder="Buscar por nombre o código de barras..."
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim()) {
+                  e.preventDefault();
+                  handleScannedBarcode(searchQuery);
+                }
+              }}
             />
           </div>
           <button
