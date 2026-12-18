@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { filterKitchenItems } from '../lib/comandas';
 import { computeTotals, taxLabel } from '../lib/pricing';
 import { maybeAutoPrintTicket } from '../lib/printing';
 import {
@@ -346,7 +347,15 @@ export function POS() {
             <Button
               variant="outline"
               size="lg"
-              onClick={() => { addComanda('POS', cart); showToast('Pedido enviado a cocina', 'success'); }}
+              onClick={() => {
+                const kitchenItems = filterKitchenItems(cart, products);
+                if (kitchenItems.length === 0) {
+                  showToast('No hay productos de cocina en el pedido', 'warning');
+                  return;
+                }
+                addComanda('POS', kitchenItems);
+                showToast('Pedido enviado a cocina', 'success');
+              }}
               disabled={cart.length === 0}
               className="h-14 font-semibold"
             >

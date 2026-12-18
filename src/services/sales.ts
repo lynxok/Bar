@@ -11,9 +11,11 @@ export interface OrderItem {
   id: string;
   /** id numérico del producto en inventario (para descontar stock aunque se renombre) */
   productId?: number;
+  variantId?: string;
   name: string;
   price: number;
   qty: number;
+  isKitchen?: boolean;
   mugFill?: MugFillLine;
 }
 

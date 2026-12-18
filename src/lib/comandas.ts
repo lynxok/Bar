@@ -74,3 +74,19 @@ export function detectNewIds(
   }
   return { nextSeen, added };
 }
+
+/** Filters order items to only those produced by kitchen (isKitchen === true). */
+export function filterKitchenItems<
+  T extends { productId?: number; id?: string | number; name?: string; isKitchen?: boolean }
+>(items: T[], products: Array<{ id?: number; name: string; isKitchen?: boolean }>): T[] {
+  return items.filter(item => {
+    if (typeof item.isKitchen === 'boolean') return item.isKitchen;
+    const prod = products.find(
+      p =>
+        (item.productId != null && p.id === item.productId) ||
+        (item.id != null && String(p.id) === String(item.id)) ||
+        (item.name != null && p.name === item.name)
+    );
+    return Boolean(prod?.isKitchen);
+  });
+}

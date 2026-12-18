@@ -15,7 +15,7 @@ import {
   User, ArrowRight, ChefHat, Smartphone, Star, ChevronDown, Check, Beer
 } from "lucide-react";
 import { cn } from "../lib/utils";
-import { detectNewIds, formatComandaTable, getComandaItemSets, getReadyComandas } from "../lib/comandas";
+import { detectNewIds, formatComandaTable, getComandaItemSets, getReadyComandas, filterKitchenItems } from "../lib/comandas";
 import { playQrOrderSound } from "../lib/sound";
 import { useStore, Table } from "../contexts/StoreContext";
 import { useBusiness } from "../contexts/BusinessContext";
@@ -385,7 +385,7 @@ export function TableMap() {
   const menuItems = products
     .filter(p => p.status !== 'inactive' && p.id != null)
     .filter(p => !menuSearch || p.name.toLowerCase().includes(menuSearch.toLowerCase()) || (p.category || '').toLowerCase().includes(menuSearch.toLowerCase()))
-    .map(p => ({ id: String(p.id), productId: p.id as number, name: p.name, price: p.price, category: p.category }));
+    .map(p => ({ id: String(p.id), productId: p.id as number, name: p.name, price: p.price, category: p.category, variants: p.variants || [], stock: p.stock, prepCount: p.prepCount, isKitchen: Boolean(p.isKitchen) }));
 
   const handleAddItem = (item: any) => {
     const exists = orderItems.find(i => i.id === item.id);
@@ -1356,7 +1356,12 @@ export function TableMap() {
             onRemoveItem={handleRemoveItem}
             onSendToKitchen={async () => {
               const tableId = selectedTableId!;
-              await addComanda(tableId, orderItems);
+              const kitchenItems = filterKitchenItems(orderItems, products);
+              if (kitchenItems.length === 0) {
+                showToast('No hay productos de cocina en este pedido', 'warning');
+                return;
+              }
+              await addComanda(tableId, kitchenItems);
               await updateTable(tableId, { status: 'waiting_food' });
               showToast(`Comanda enviada a cocina (${formatComandaTable(tableId)})`, 'success');
               setSelectedTableId(null);

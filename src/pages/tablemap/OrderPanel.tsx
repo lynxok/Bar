@@ -34,6 +34,7 @@ export function OrderPanel({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [mugFillOpen, setMugFillOpen] = useState(false);
+  const [variantPickerItem, setVariantPickerItem] = useState<any | null>(null);
   const [lowStockThreshold, setLowStockThreshold] = useState(() => readLowStockThreshold());
 
   useEffect(() => subscribeLowStockThreshold(setLowStockThreshold), []);
@@ -124,15 +125,19 @@ export function OrderPanel({
               </div>
             ) : (
               filteredItems.map(item => {
-                const isLowStock = item.stock !== undefined && item.stock > 0 && checkLowStock(item, lowStockThreshold);
-                const isOutOfStock = item.stock !== undefined && item.stock <= 0;
+                const hasVariants = Array.isArray(item.variants) && item.variants.length > 0;
+                const variantPrices = hasVariants ? item.variants.map((v: any) => Number(v.price) || 0) : [];
+                const minVariantPrice = hasVariants ? Math.min(...variantPrices) : 0;
+                const maxVariantPrice = hasVariants ? Math.max(...variantPrices) : 0;
+                const isLowStock = !hasVariants && item.stock !== undefined && item.stock > 0 && checkLowStock(item, lowStockThreshold);
+                const isOutOfStock = !hasVariants && item.stock !== undefined && item.stock <= 0;
                 const isPopular = item.prepCount && item.prepCount >= 5;
 
                 return (
                   <button
                     key={item.id}
                     disabled={isOutOfStock}
-                    onClick={() => onAddItem(item)}
+                    onClick={() => (hasVariants ? setVariantPickerItem(item) : onAddItem(item))}
                     className={cn(
                       "bg-white dark:bg-dark-card p-3.5 rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs hover:shadow-md hover:border-brand transition-all text-left flex flex-col justify-between min-h-[110px] cursor-pointer group disabled:opacity-40 disabled:cursor-not-allowed",
                       isOutOfStock && "opacity-50"
@@ -156,13 +161,21 @@ export function OrderPanel({
 
                     <div className="mt-2 flex items-baseline justify-between pt-2 border-t border-slate-100 dark:border-white/5">
                       <span className="font-bold text-ink dark:text-white text-sm tabular-nums">
-                        {formatMoney(item.price)}
+                        {hasVariants
+                          ? minVariantPrice === maxVariantPrice
+                            ? formatMoney(minVariantPrice)
+                            : `Desde ${formatMoney(minVariantPrice)}`
+                          : formatMoney(item.price)}
                       </span>
-                      {isLowStock && (
+                      {hasVariants ? (
+                        <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-400">
+                          {item.variants.length} var.
+                        </span>
+                      ) : isLowStock ? (
                         <span className="text-xs font-bold text-accent flex items-center gap-0.5">
                           <AlertTriangle className="w-2.5 h-2.5" /> {item.stock} u.
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </button>
                 );
@@ -252,6 +265,63 @@ export function OrderPanel({
         </div>
       </div>
       <MugFillModal isOpen={mugFillOpen} onClose={() => setMugFillOpen(false)} onAdd={onAddItem} />
+      {variantPickerItem && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[120] flex items-center justify-center p-4"
+          onClick={() => setVariantPickerItem(null)}
+        >
+          <div
+            className="bg-white dark:bg-dark-card rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 dark:border-white/10 overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-semibold text-brand dark:text-emerald-400 uppercase tracking-wider">
+                  Elegir variante
+                </span>
+                <h4 className="font-bold text-base text-slate-900 dark:text-white">
+                  {variantPickerItem.name}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVariantPickerItem(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
+              {variantPickerItem.variants.map((v: any) => (
+                <button
+                  key={v.id || v.name}
+                  type="button"
+                  onClick={() => {
+                    onAddItem({
+                      id: `${variantPickerItem.id}::${v.id || v.name}`,
+                      productId: variantPickerItem.productId,
+                      variantId: v.id,
+                      name: `${variantPickerItem.name} - ${v.name}`,
+                      price: Number(v.price) || 0,
+                      category: variantPickerItem.category,
+                      isKitchen: Boolean(variantPickerItem.isKitchen),
+                    });
+                    setVariantPickerItem(null);
+                  }}
+                  className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/5 hover:border-brand hover:bg-emerald-50/50 dark:hover:bg-brand/15 transition-all cursor-pointer text-left"
+                >
+                  <span className="font-semibold text-sm text-slate-800 dark:text-white">
+                    {v.name}
+                  </span>
+                  <span className="font-bold text-sm text-brand dark:text-emerald-400 tabular-nums">
+                    {formatMoney(Number(v.price) || 0)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { filterKitchenItems } from '../lib/comandas';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
@@ -170,21 +171,24 @@ export default function Delivery() {
     let comandaId: number | undefined;
 
     if (sendToKitchen) {
-      try {
-        const id = await db.comandas.add({
-          tableId: orderType === 'takeaway' ? 'TAKEAWAY' : 'DELIVERY',
-          items: cart.map((i) => ({
-            name: i.name,
-            qty: i.qty,
-            price: (i.takeawayPrice && i.takeawayPrice > 0) ? i.takeawayPrice : i.price,
-            notes: i.notes,
-          })),
-          status: 'pending',
-          timestamp: now,
-        });
-        comandaId = Number(id);
-      } catch {
-        // Non-blocking if comandas table is unavailable
+      const kitchenCart = filterKitchenItems(cart as any[], products);
+      if (kitchenCart.length > 0) {
+        try {
+          const id = await db.comandas.add({
+            tableId: orderType === 'takeaway' ? 'TAKEAWAY' : 'DELIVERY',
+            items: kitchenCart.map((i) => ({
+              name: i.name,
+              qty: i.qty,
+              price: (i.takeawayPrice && i.takeawayPrice > 0) ? i.takeawayPrice : i.price,
+              notes: i.notes,
+            })),
+            status: 'pending',
+            timestamp: now,
+          });
+          comandaId = Number(id);
+        } catch {
+          // Non-blocking if comandas table is unavailable
+        }
       }
     }
 

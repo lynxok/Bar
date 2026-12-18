@@ -8,6 +8,7 @@ import { printTicket } from '../lib/printing';
 import { MercadoPagoQr } from '../components/payments/MercadoPagoQr';
 import { useStore, OrderItem, type Table } from '../contexts/StoreContext';
 import { formatMoney } from '../lib/format';
+import { filterKitchenItems } from '../lib/comandas';
 
 import { 
   LogOut, 
@@ -274,12 +275,19 @@ export function WaiterMobile() {
   const handleSendComanda = async () => {
     if (!orderingTableId || comandaItems.length === 0) return;
     try {
-      const comandaPayload = comandaItems.map(item => ({
-        name: item.note ? `${item.name} (${item.note})` : item.name,
-        price: item.price,
-        qty: item.qty
-      }));
-      await addComanda(orderingTableId, comandaPayload);
+      const kitchenPayload = filterKitchenItems(
+        comandaItems.map(item => ({
+          id: item.id,
+          productId: item.productId,
+          name: item.note ? `${item.name} (${item.note})` : item.name,
+          price: item.price,
+          qty: item.qty,
+        })),
+        products
+      );
+      if (kitchenPayload.length > 0) {
+        await addComanda(orderingTableId, kitchenPayload);
+      }
 
       const table = tables.find(t => t.id === orderingTableId);
       const currentOrderItems: OrderItem[] = table && Array.isArray(table.order) ? [...table.order] : [];

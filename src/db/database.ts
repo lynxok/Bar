@@ -23,6 +23,7 @@ export interface Product {
   prepCount?: number;
   prepTimeTotal?: number;
   variants?: any[];
+  isKitchen?: boolean;
   description?: string;
   image?: string;
   /** Stock mínimo para alertas y lista de compra (si falta, se usa el umbral general) */

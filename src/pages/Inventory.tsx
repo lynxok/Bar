@@ -90,12 +90,13 @@ export function Inventory() {
   const [newProductStock, setNewProductStock] = useState(0);
   const [newProductUnit, setNewProductUnit] = useState('Unidades');
   const [newProductIsMenuAvailable, setNewProductIsMenuAvailable] = useState(true);
+  const [newProductIsKitchen, setNewProductIsKitchen] = useState(false);
 
   const [categoryFilter, setCategoryFilter] = useState('Todas las Categorías');
   const [stockStatusFilter, setStockStatusFilter] = useState('Todos los Estados');
 
   const [editingRowId, setEditingRowId] = useState<number | string | null>(null);
-  const [editForm, setEditForm] = useState<{ name: string; sku: string; barcode: string; provider: string; price: number; takeawayPrice: number; stock: number; unit: string; cost: number; status: string; minStock: number | '' }>({ name: '', sku: '', barcode: '', provider: '', price: 0, takeawayPrice: 0, stock: 0, unit: 'Unidades', cost: 0, status: 'active', minStock: '' });
+  const [editForm, setEditForm] = useState<{ name: string; sku: string; barcode: string; provider: string; price: number; takeawayPrice: number; stock: number; unit: string; cost: number; status: string; minStock: number | ''; isKitchen: boolean }>({ name: '', sku: '', barcode: '', provider: '', price: 0, takeawayPrice: 0, stock: 0, unit: 'Unidades', cost: 0, status: 'active', minStock: '', isKitchen: false });
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({'2': true});
   const [historyModalItem, setHistoryModalItem] = useState<any>(null);
 
@@ -128,7 +129,8 @@ export function Inventory() {
       unit: product.unit || 'Unidades',
       cost: product.cost || 0,
       status: product.status || 'active',
-      minStock: product.minStock ?? ''
+      minStock: product.minStock ?? '',
+      isKitchen: Boolean(product.isKitchen)
     });
   };
 
@@ -153,6 +155,7 @@ export function Inventory() {
           cost: editForm.cost,
           status: editForm.status,
           minStock: editForm.minStock === '' ? undefined : Number(editForm.minStock),
+          isKitchen: editForm.isKitchen,
           priceHistory: newHistory
         });
       } else {
@@ -265,6 +268,7 @@ export function Inventory() {
       minStock: newProductMinStock === '' ? undefined : Number(newProductMinStock),
       unit: newProductUnit,
       status: newProductIsMenuAvailable ? 'active' : 'inactive',
+      isKitchen: newProductIsKitchen,
       recipe: ingredients.length > 0 ? ingredients.map(ing => ({
         ingredientId: ing.ingredientId || 0,
         name: ing.name,
@@ -292,6 +296,7 @@ export function Inventory() {
     setNewProductVariants([]);
     setIsCreateModalOpen(false);
     setNewProductIsMenuAvailable(true);
+    setNewProductIsKitchen(false);
   };
 
   return (
@@ -540,6 +545,7 @@ export function Inventory() {
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">COSTO</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">PRECIOS (LOCAL / LLEVAR)</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">MENÚ</th>
+                <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">COCINA</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">ESTADO</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">ACCIONES</th>
               </tr>
@@ -547,7 +553,7 @@ export function Inventory() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-8 text-center text-on-surface-variant">
+                  <td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">
                     No se encontraron productos que coincidan con los filtros.
                   </td>
                 </tr>
@@ -751,6 +757,22 @@ export function Inventory() {
                           )}>
                             {product.status === 'active' ? 'Disponible' : 'Oculto'}
                           </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        {isEditing ? (
+                          <input
+                            type="checkbox"
+                            checked={editForm.isKitchen}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, isKitchen: e.target.checked }))}
+                            className="w-4 h-4 text-brand border-slate-350 rounded focus:ring-brand dark:text-emerald-400"
+                          />
+                        ) : product.isKitchen ? (
+                          <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/50">
+                            Cocina
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400 dark:text-zinc-500">—</span>
                         )}
                       </td>
                       <td className="px-6 py-4 text-center">
@@ -1292,6 +1314,22 @@ export function Inventory() {
                       <label htmlFor="newProductIsMenuAvailable" className="text-sm font-bold text-slate-700 cursor-pointer select-none dark:text-zinc-300">
                         Disponible en Menú
                         <span className="block text-xs text-slate-450 font-normal">Mostrar en carta digital.</span>
+                      </label>
+                    </div>
+
+                    <div className="w-[1px] bg-slate-200 self-stretch" />
+
+                    <div className="flex items-center gap-3 flex-1">
+                      <input
+                        type="checkbox"
+                        id="newProductIsKitchen"
+                        className="w-5 h-5 text-brand border-slate-350 rounded focus:ring-brand cursor-pointer dark:text-emerald-400"
+                        checked={newProductIsKitchen}
+                        onChange={(e) => setNewProductIsKitchen(e.target.checked)}
+                      />
+                      <label htmlFor="newProductIsKitchen" className="text-sm font-bold text-slate-700 cursor-pointer select-none dark:text-zinc-300">
+                        Producido por cocina
+                        <span className="block text-xs text-slate-450 font-normal">Enviar a cocina al comandar.</span>
                       </label>
                     </div>
                   </div>
