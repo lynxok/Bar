@@ -130,18 +130,13 @@ export function OrderPanel({
                 const minVariantPrice = hasVariants ? Math.min(...variantPrices) : 0;
                 const maxVariantPrice = hasVariants ? Math.max(...variantPrices) : 0;
                 const isLowStock = !hasVariants && item.stock !== undefined && item.stock > 0 && checkLowStock(item, lowStockThreshold);
-                const isOutOfStock = !hasVariants && item.stock !== undefined && item.stock <= 0;
                 const isPopular = item.prepCount && item.prepCount >= 5;
 
                 return (
                   <button
                     key={item.id}
-                    disabled={isOutOfStock}
                     onClick={() => (hasVariants ? setVariantPickerItem(item) : onAddItem(item))}
-                    className={cn(
-                      "bg-white dark:bg-dark-card p-3.5 rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs hover:shadow-md hover:border-brand transition-all text-left flex flex-col justify-between min-h-[110px] cursor-pointer group disabled:opacity-40 disabled:cursor-not-allowed",
-                      isOutOfStock && "opacity-50"
-                    )}
+                    className="bg-white dark:bg-dark-card p-3.5 rounded-2xl border border-slate-200 dark:border-white/10 shadow-xs hover:shadow-md hover:border-brand transition-all text-left flex flex-col justify-between min-h-[110px] cursor-pointer group"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-1 mb-1">
