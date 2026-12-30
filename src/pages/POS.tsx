@@ -62,6 +62,7 @@ export function POS() {
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('Efectivo');
   const [loyaltyId, setLoyaltyId] = useState('');
   const [tipInput, setTipInput] = useState('');
+  const [totalPaidInput, setTotalPaidInput] = useState('');
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [orderType, setOrderType] = useState<'dine-in' | 'takeaway'>('dine-in');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -152,6 +153,7 @@ export function POS() {
       setCart([]);
       setLoyaltyId('');
       setTipInput('');
+      setTotalPaidInput('');
       setIsCheckoutModalOpen(false);
     } catch (err: any) {
       showToast(`Error al procesar el pago: ${err.message}`, "error");
@@ -495,11 +497,41 @@ export function POS() {
               </div>
 
 
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-on-surface-variant">Propina ($, se registra aparte)</span>
-                <input type="number" min={0} value={tipInput} onChange={e => setTipInput(e.target.value)} placeholder="0"
-                  className="w-full h-11 px-3 rounded-xl border border-outline-variant bg-surface font-bold outline-none focus:border-primary" />
-              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-on-surface-variant">Propina ($)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={tipInput}
+                    onFocus={e => e.target.select()}
+                    onChange={e => { setTipInput(e.target.value); setTotalPaidInput(''); }}
+                    placeholder="0"
+                    className="w-full h-11 px-3 rounded-xl border border-outline-variant bg-surface font-bold outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-on-surface-variant">Total abonado ($)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={totalPaidInput}
+                    onFocus={e => e.target.select()}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setTotalPaidInput(val);
+                      const paid = Number(val);
+                      if (!val || Number.isNaN(paid) || paid <= total) {
+                        setTipInput('');
+                      } else {
+                        setTipInput(String(Math.round((paid - total) * 100) / 100));
+                      }
+                    }}
+                    placeholder={String(total)}
+                    className="w-full h-11 px-3 rounded-xl border border-outline-variant bg-surface font-bold outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
 
               <button
                 onClick={handleProcessPayment}

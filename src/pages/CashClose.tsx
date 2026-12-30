@@ -3,7 +3,7 @@ import { summarizeShift, type CashMovement } from '../lib/payments';
 import { useStore } from '../contexts/StoreContext';
 import { db } from '../db/database';
 import { getStoredUser } from '../lib/auth';
-import { voidOrder } from '../services/sales';
+import { voidOrder, updateOrderPayment } from '../services/sales';
 import { formatMoney } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
 import { Button } from '../components/ui/Button';
@@ -26,6 +26,7 @@ import {
   PlusCircle,
   MinusCircle,
   Ban,
+  Edit2,
   Users
 } from "lucide-react";
 
@@ -51,8 +52,12 @@ export function CashClose() {
   const [voidTargetId, setVoidTargetId] = useState<number | null>(null);
   const [voidReason, setVoidReason] = useState('');
 
+  // State for Edit Payment modal
+  const [editTargetOrder, setEditTargetOrder] = useState<{ id: number; paymentMethod: string; tip: string } | null>(null);
+
   const currentUser = getStoredUser();
   const canVoid = ['Superadmin', 'Admin', 'Encargado'].includes(currentUser?.role || '');
+  const canEditOrder = ['Superadmin', 'Admin', 'Encargado', 'Cajero'].includes(currentUser?.role || '');
 
   // Shift start time derived from activeShift or defaults
   const shiftStart = activeShift ? new Date(activeShift.startTime) : null;
@@ -141,6 +146,24 @@ export function CashClose() {
       setVoidReason('');
     } catch (err: any) {
       showToast(err.message || "Error al anular la venta", "error");
+    }
+  };
+
+  const handleConfirmEditPayment = async () => {
+    if (!editTargetOrder) return;
+    try {
+      await updateOrderPayment(
+        editTargetOrder.id,
+        {
+          paymentMethod: editTargetOrder.paymentMethod,
+          tip: Math.max(0, Number(editTargetOrder.tip) || 0),
+        },
+        currentUser
+      );
+      showToast(`Venta #${editTargetOrder.id} actualizada.`, "success");
+      setEditTargetOrder(null);
+    } catch (err: any) {
+      showToast(err.message || "Error al actualizar la venta", "error");
     }
   };
 
@@ -414,8 +437,8 @@ export function CashClose() {
           )}
         </Card>
 
-        {/* Ventas del turno (Anular venta para roles autorizados) */}
-        {canVoid && currentShiftOrders.length > 0 && (
+        {/* Ventas del turno (Editar pago / Anular venta) */}
+        {canEditOrder && currentShiftOrders.length > 0 && (
           <Card className="p-5">
             <h3 className="text-base font-bold text-slate-800 dark:text-zinc-100 mb-3">
               Ventas del turno ({currentShiftOrders.length})
@@ -429,19 +452,82 @@ export function CashClose() {
                     </span>
                     <span className="ml-2 text-xs text-slate-500 dark:text-zinc-400">
                       {o.paymentMethod} · {formatMoney(o.total)}
+                      {(Number(o.tip) || 0) > 0 && ` (+ propina ${formatMoney(Number(o.tip))})`}
                     </span>
                   </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => { setVoidTargetId(o.id!); setVoidReason(''); }}
-                    className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/40"
-                  >
-                    <Ban className="w-3.5 h-3.5 mr-1" /> Anular venta
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        setEditTargetOrder({
+                          id: o.id!,
+                          paymentMethod: o.paymentMethod || 'Efectivo',
+                          tip: String(Number(o.tip) || 0),
+                        })
+                      }
+                      className="text-xs"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 mr-1" /> Editar pago
+                    </Button>
+                    {canVoid && (
+                      <Button
+                        variant="outline"
+                        onClick={() => { setVoidTargetId(o.id!); setVoidReason(''); }}
+                        className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/40"
+                      >
+                        <Ban className="w-3.5 h-3.5 mr-1" /> Anular venta
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           </Card>
+        )}
+
+        {/* Modal de edición de método de pago y propina */}
+        {editTargetOrder != null && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <Card className="w-full max-w-md p-6 space-y-4">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-zinc-100">
+                Editar pago · Venta #{editTargetOrder.id}
+              </h3>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase mb-1">
+                    Método de pago
+                  </label>
+                  <select
+                    value={editTargetOrder.paymentMethod}
+                    onChange={(e) => setEditTargetOrder({ ...editTargetOrder, paymentMethod: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+                  >
+                    {['Efectivo', 'Tarjeta', 'Transferencia', 'Mercado Pago'].map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase mb-1">
+                    Propina ($)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editTargetOrder.tip}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setEditTargetOrder({ ...editTargetOrder, tip: e.target.value })}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setEditTargetOrder(null)}>Cancelar</Button>
+                <Button onClick={handleConfirmEditPayment}>Guardar cambios</Button>
+              </div>
+            </Card>
+          </div>
         )}
 
         {/* Modal de motivo para anular venta */}

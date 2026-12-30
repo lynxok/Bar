@@ -45,6 +45,7 @@ export function PaymentModal({ tableId, items, onClose, onPaid }: Props) {
   const [discount, setDiscount] = useState('');
   const maxDiscount = useDiscountLimit();
   const [tip, setTip] = useState('');
+  const [totalPaidInput, setTotalPaidInput] = useState('');
   const [mpEnabled, setMpEnabled] = useState(false);
   const [showMpQr, setShowMpQr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -170,15 +171,55 @@ export function PaymentModal({ tableId, items, onClose, onPaid }: Props) {
               <label className="space-y-1">
                 <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Propina ($)</span>
                 <div className="flex gap-1">
-                  <input type="number" min={0} value={tip} onChange={e => setTip(e.target.value)} placeholder="0"
-                    className="w-full h-11 px-3 bg-slate-50 border-2 border-transparent rounded-xl font-bold focus:border-brand outline-none" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={tip}
+                    onFocus={e => e.target.select()}
+                    onChange={e => { setTip(e.target.value); setTotalPaidInput(''); }}
+                    placeholder="0"
+                    className="w-full h-11 px-3 bg-slate-50 border-2 border-transparent rounded-xl font-bold focus:border-brand outline-none"
+                  />
                   {[10, 15].map(p => (
-                    <button key={p} onClick={() => setTip(String(Math.round(toPay * p) / 100))} className="px-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-black">{p}%</button>
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => { setTip(String(Math.round(toPay * p) / 100)); setTotalPaidInput(''); }}
+                      className="px-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-black"
+                    >
+                      {p}%
+                    </button>
                   ))}
                 </div>
               </label>
             )}
           </div>
+
+          {mode === 'single' && (
+            <label className="block space-y-1">
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">
+                Total abonado ($) — calcula propina automática
+              </span>
+              <input
+                type="number"
+                min={0}
+                value={totalPaidInput}
+                onFocus={e => e.target.select()}
+                onChange={e => {
+                  const val = e.target.value;
+                  setTotalPaidInput(val);
+                  const paid = Number(val);
+                  if (!val || Number.isNaN(paid) || paid <= toPay) {
+                    setTip('');
+                  } else {
+                    setTip(String(round2(paid - toPay)));
+                  }
+                }}
+                placeholder={String(toPay)}
+                className="w-full h-11 px-3 bg-slate-50 border-2 border-transparent rounded-xl font-bold focus:border-brand outline-none"
+              />
+            </label>
+          )}
 
           {mode === 'single' && !showMpQr && (
             <>

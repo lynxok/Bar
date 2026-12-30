@@ -539,15 +539,15 @@ export function Inventory() {
                     className="w-4 h-4 accent-brand rounded cursor-pointer"
                   />
                 </th>
-                <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400">NOMBRE DEL PRODUCTO</th>
-                <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400">CATEGORÍA</th>
+                <th className="sticky left-0 z-20 bg-slate-50 dark:bg-dark-subtle px-4 sm:px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]">NOMBRE DEL PRODUCTO</th>
+                <th className="hidden lg:table-cell px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400">CATEGORÍA</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">STOCK ACTUAL</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">COSTO</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">PRECIOS (LOCAL / LLEVAR)</th>
-                <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">MENÚ</th>
-                <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">COCINA</th>
+                <th className="hidden xl:table-cell px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">MENÚ</th>
+                <th className="hidden xl:table-cell px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">COCINA</th>
                 <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-center">ESTADO</th>
-                <th className="px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right">ACCIONES</th>
+                <th className="sticky right-0 z-20 bg-slate-50 dark:bg-dark-subtle px-4 sm:px-6 py-4 font-label-caps text-label-caps text-slate-500 dark:text-zinc-400 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">ACCIONES</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -567,8 +567,10 @@ export function Inventory() {
                 return (
                   <Fragment key={product.id}>
                     <tr 
+                      onDoubleClick={() => { if (!isEditing) startEditing(product); }}
+                      title={!isEditing ? 'Doble clic para editar' : undefined}
                       className={cn(
-                        "transition-colors",
+                        "group transition-colors",
                         isLowStock && !isEditing ? "bg-red-50/50 hover:bg-red-50 dark:bg-rose-950/30 dark:hover:bg-rose-950/40 border-l-4 border-l-error" : "hover:bg-slate-50 dark:hover:bg-dark-muted border-l-4 border-l-transparent",
                         isEditing ? "bg-emerald-50/30" : ""
                       )}
@@ -587,7 +589,7 @@ export function Inventory() {
                           />
                         )}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="sticky left-0 z-10 bg-white dark:bg-[var(--bg-surface)] group-hover:bg-slate-50 dark:group-hover:bg-dark-muted px-4 sm:px-6 py-4 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                          <div className="flex items-center gap-3">
                            {hasVariants ? (
                              <button 
@@ -759,7 +761,7 @@ export function Inventory() {
                           </span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="hidden xl:table-cell px-6 py-4 text-center">
                         {isEditing ? (
                           <input
                             type="checkbox"
@@ -782,7 +784,7 @@ export function Inventory() {
                           <span className="px-3 py-1 bg-green-100 text-green-700 font-status-badge text-status-badge rounded-full whitespace-nowrap inline-block dark:bg-emerald-950/50 dark:text-emerald-300">En Stock</span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-right whitespace-nowrap">
+                      <td className="sticky right-0 z-10 bg-white dark:bg-[var(--bg-surface)] group-hover:bg-slate-50 dark:group-hover:bg-dark-muted px-4 sm:px-6 py-4 text-right whitespace-nowrap shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                         {isEditing ? (
                           <div className="flex items-center justify-end">
                             <button onClick={saveEditing} className="text-brand hover:text-brand-hover transition-colors p-1 dark:text-emerald-400" title="Guardar">

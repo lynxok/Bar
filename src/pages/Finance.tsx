@@ -16,11 +16,17 @@ import {
   Banknote,
   Tag,
   Calendar,
-  Download
+  Download,
+  Edit2,
+  Trash2
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useStore } from "../contexts/StoreContext";
+import { db, type Expense } from "../db/database";
+import { useToast } from "../components/ui/Toast";
 import { formatMoney } from "../lib/format";
+import { LoggerService } from "../lib/LoggerService";
+import { getStoredUser } from "../lib/auth";
 import * as XLSX from 'xlsx';
 
 
@@ -64,6 +70,8 @@ export function Finance() {
   const [isPaymentOrderModalOpen, setIsPaymentOrderModalOpen] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [isProviderModalOpen, setIsProviderModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const { showToast, confirm } = useToast();
   
   // Form States
   const [expenseProvider, setExpenseProvider] = useState('');
@@ -120,17 +128,84 @@ export function Finance() {
   };
 
 
-  const handleRegisterExpense = (e: React.FormEvent) => {
+  const openNewExpense = () => {
+    setEditingExpense(null);
+    setExpenseProvider('');
+    setExpenseDescription('');
+    setExpenseAmount('');
+    setExpenseCategory(EXPENSE_CATEGORIES[0]);
+    setExpenseDate(new Date().toISOString().split('T')[0]);
+    setIsExpenseModalOpen(true);
+  };
+
+  const openEditExpense = (exp: Expense) => {
+    setEditingExpense(exp);
+    setExpenseProvider(exp.provider);
+    setExpenseDescription(exp.description);
+    setExpenseAmount(exp.amount);
+    setExpenseCategory(exp.category || EXPENSE_CATEGORIES[0]);
+    setExpenseDate(exp.date || new Date().toISOString().split('T')[0]);
+    setIsExpenseModalOpen(true);
+  };
+
+  const handleDeleteExpense = async (exp: Expense) => {
+    if (exp.id == null) return;
+    const ok = await confirm({
+      title: 'Eliminar gasto',
+      message: `¿Eliminar el gasto "${exp.provider}" por ${formatMoney(exp.amount)}?`,
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await db.expenses.delete(exp.id);
+      const user = getStoredUser();
+      await LoggerService.audit(
+        'DELETE_EXPENSE',
+        'Finanzas',
+        `Gasto #${exp.id} eliminado (${exp.provider} · ${formatMoney(exp.amount)})`,
+        String(user?.id ?? 'system'),
+        user?.name ?? 'Sistema'
+      ).catch(() => {});
+      showToast('Gasto eliminado.', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Error al eliminar gasto', 'error');
+    }
+  };
+
+  const handleRegisterExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expenseAmount || !expenseProvider) return;
-    addExpense({
+    const payload = {
       provider: expenseProvider,
       description: expenseDescription,
       amount: Number(expenseAmount),
       date: expenseDate,
       category: expenseCategory
-    });
+    };
+
+    if (editingExpense?.id != null) {
+      try {
+        await db.expenses.update(editingExpense.id, payload);
+        const user = getStoredUser();
+        await LoggerService.audit(
+          'EDIT_EXPENSE',
+          'Finanzas',
+          `Gasto #${editingExpense.id} editado (${formatMoney(editingExpense.amount)} -> ${formatMoney(payload.amount)})`,
+          String(user?.id ?? 'system'),
+          user?.name ?? 'Sistema'
+        ).catch(() => {});
+        showToast('Gasto actualizado.', 'success');
+      } catch (err: any) {
+        showToast(err?.message || 'Error al actualizar gasto', 'error');
+        return;
+      }
+    } else {
+      addExpense(payload);
+    }
+
     setIsExpenseModalOpen(false);
+    setEditingExpense(null);
     setExpenseProvider('');
     setExpenseDescription('');
     setExpenseAmount('');
@@ -146,7 +221,7 @@ export function Finance() {
         </div>
         <div className="flex gap-4">
           <button 
-            onClick={() => setIsExpenseModalOpen(true)}
+            onClick={openNewExpense}
             className="px-6 py-3 bg-brand hover:bg-brand-hover text-white rounded-xl text-xs font-bold uppercase tracking-wide shadow-md transition-all flex items-center gap-2"
           >
             <Plus className="w-5 h-5" /> Registrar Gasto
@@ -191,12 +266,30 @@ export function Finance() {
               <p className="text-sm text-slate-400 text-center py-8 dark:text-zinc-400">No hay gastos registrados.</p>
             ) : (
               expenses.map(exp => (
-                <div key={exp.id} className="flex justify-between items-center p-3 rounded-xl bg-slate-50 border border-slate-100 dark:bg-[var(--color-paper-subtle)] dark:border-white/10">
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-800 dark:text-zinc-100">{exp.provider}</h4>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">{exp.description}</p>
+                <div key={exp.id} className="flex justify-between items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100 dark:bg-[var(--color-paper-subtle)] dark:border-white/10">
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold text-slate-800 truncate dark:text-zinc-100">{exp.provider}</h4>
+                    <p className="text-xs text-slate-500 truncate dark:text-zinc-400">{exp.description || exp.category}</p>
                   </div>
-                  <span className="font-bold text-danger tabular-nums">-{formatMoney(exp.amount)}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold text-danger tabular-nums">-{formatMoney(exp.amount)}</span>
+                    <button
+                      type="button"
+                      onClick={() => openEditExpense(exp)}
+                      title="Editar gasto"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-brand hover:bg-white dark:hover:bg-white/10 transition-colors"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExpense(exp)}
+                      title="Eliminar gasto"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white dark:hover:bg-white/10 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -270,7 +363,9 @@ export function Finance() {
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <form onSubmit={handleRegisterExpense} className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 dark:bg-[var(--bg-surface)] dark:border-white/10">
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 dark:border-white/10 dark:bg-[var(--color-paper-subtle)]">
-              <h3 className="font-bold text-lg text-slate-800 dark:text-zinc-100">Registrar Gasto</h3>
+              <h3 className="font-bold text-lg text-slate-800 dark:text-zinc-100">
+                {editingExpense ? 'Editar Gasto' : 'Registrar Gasto'}
+              </h3>
               <button type="button" onClick={() => setIsExpenseModalOpen(false)}><X className="w-5 h-5 text-slate-400 dark:text-zinc-400" /></button>
             </div>
             <div className="p-6 space-y-4">
@@ -285,7 +380,16 @@ export function Finance() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 dark:text-zinc-400">Monto</label>
-                  <input type="number" value={expenseAmount} onChange={e => setExpenseAmount(Number(e.target.value))} required className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-brand dark:bg-[var(--color-paper-subtle)] dark:border-white/10" placeholder="0.00" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={expenseAmount}
+                    onFocus={e => e.target.select()}
+                    onChange={e => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                    required
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-brand dark:bg-[var(--color-paper-subtle)] dark:border-white/10"
+                    placeholder="0.00"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 dark:text-zinc-400">Categoría</label>

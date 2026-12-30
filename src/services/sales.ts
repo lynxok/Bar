@@ -533,3 +533,56 @@ export const voidOrder = async (orderId: number, reason: string, actor?: VoidAct
     console.error('No se pudo auditar la anulación', e);
   }
 };
+
+/**
+ * Edita el método de pago y/o la propina de una venta ya cerrada sin necesidad de anularla.
+ */
+export const updateOrderPayment = async (
+  orderId: number,
+  updates: { paymentMethod?: string; tip?: number },
+  actor?: VoidActor | null
+) => {
+  const actorUser = actor ?? getStoredUser();
+  const order = await db.orders.get(orderId);
+  if (!order) throw new Error('Venta no encontrada.');
+  if ((order as any).status === 'voided') throw new Error('No se puede editar una venta anulada.');
+
+  const patch: Record<string, any> = {};
+  const changes: string[] = [];
+
+  if (updates.paymentMethod !== undefined) {
+    const cleanMethod = String(updates.paymentMethod).trim();
+    if (!cleanMethod) throw new Error('Seleccioná un método de pago válido.');
+    if (cleanMethod !== order.paymentMethod) {
+      changes.push(`pago: ${order.paymentMethod || '-'} -> ${cleanMethod}`);
+      patch.paymentMethod = cleanMethod;
+    }
+  }
+
+  if (updates.tip !== undefined) {
+    const cleanTip = roundMoney(Math.max(0, Number(updates.tip) || 0));
+    const prevTip = Number(order.tip) || 0;
+    if (cleanTip !== prevTip) {
+      changes.push(`propina: $${prevTip} -> $${cleanTip}`);
+      patch.tip = cleanTip;
+    }
+  }
+
+  if (Object.keys(patch).length === 0) return order;
+
+  await db.orders.update(orderId, patch);
+
+  try {
+    await LoggerService.audit(
+      'EDIT_ORDER_PAYMENT',
+      'Caja',
+      `Venta #${orderId} actualizada (${changes.join(', ')})`,
+      String(actorUser?.id ?? 'system'),
+      actorUser?.name ?? 'Sistema'
+    );
+  } catch (e) {
+    console.error('No se pudo auditar la edición de pago', e);
+  }
+
+  return { ...order, ...patch };
+};
