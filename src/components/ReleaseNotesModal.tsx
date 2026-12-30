@@ -3,11 +3,14 @@ import { Sparkles, X } from 'lucide-react';
 import type { ReleaseNote } from '../data/releaseNotes';
 
 interface ReleaseNotesModalProps {
-  note: ReleaseNote;
+  notes: ReleaseNote[];
+  currentVersion: string;
   onClose: () => void;
 }
 
-export function ReleaseNotesModal({ note, onClose }: ReleaseNotesModalProps) {
+export function ReleaseNotesModal({ notes, currentVersion, onClose }: ReleaseNotesModalProps) {
+  const displayVersion = currentVersion || notes[0]?.version || '';
+
   return (
     <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white dark:bg-[var(--bg-surface)] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-200">
@@ -18,10 +21,10 @@ export function ReleaseNotesModal({ note, onClose }: ReleaseNotesModalProps) {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-zinc-100">
-                Novedades en LYNX BarOS v{note.version}
+                Novedades en LYNX BarOS v{displayVersion}
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Tu sistema se actualizó correctamente. Esto es lo nuevo:
+                Resumen de las últimas {notes.length === 1 ? 'mejoras' : `${notes.length} versiones`}:
               </p>
             </div>
           </div>
@@ -35,19 +38,38 @@ export function ReleaseNotesModal({ note, onClose }: ReleaseNotesModalProps) {
           </button>
         </div>
 
-        <ul className="p-6 space-y-3.5 max-h-[60vh] overflow-y-auto">
-          {note.highlights.map((item) => (
-            <li key={item.title} className="flex items-start gap-2.5 text-sm leading-relaxed">
-              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-brand dark:bg-emerald-400 shrink-0" />
-              <div className="text-slate-700 dark:text-zinc-300">
-                <strong className="font-semibold text-slate-900 dark:text-zinc-100">
-                  {item.title}:
-                </strong>{' '}
-                {item.description}
+        <div className="p-6 space-y-5 max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-white/10">
+          {notes.map((note, idx) => (
+            <div key={note.version} className={idx > 0 ? 'pt-5 space-y-3' : 'space-y-3'}>
+              <div className="flex items-center gap-2">
+                <span
+                  className={
+                    idx === 0
+                      ? 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                      : 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-zinc-300'
+                  }
+                >
+                  {idx === 0 ? `Actual · v${note.version}` : `v${note.version}`}
+                </span>
+                <span className="text-xs text-slate-400 dark:text-zinc-500">{note.date}</span>
               </div>
-            </li>
+
+              <ul className="space-y-2.5">
+                {note.highlights.map((item) => (
+                  <li key={item.title} className="flex items-start gap-2.5 text-sm leading-relaxed">
+                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-brand dark:bg-emerald-400 shrink-0" />
+                    <div className="text-slate-700 dark:text-zinc-300">
+                      <strong className="font-semibold text-slate-900 dark:text-zinc-100">
+                        {item.title}:
+                      </strong>{' '}
+                      {item.description}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
 
         <div className="px-6 py-4 bg-slate-50 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/10 flex justify-end">
           <button

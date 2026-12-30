@@ -12,6 +12,17 @@ export const LAST_SEEN_VERSION_KEY = 'lynx_last_seen_version';
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.4.10',
+    date: '2026-12-30',
+    highlights: [
+      {
+        title: 'Historial de novedades ampliado',
+        description:
+          'El cartel de novedades ahora muestra las últimas 3 versiones (actual + 2 anteriores) para no perderse mejoras si se salta varias versiones.',
+      },
+    ],
+  },
+  {
     version: '1.4.9',
     date: '2026-12-30',
     highlights: [
@@ -64,4 +75,15 @@ export function getReleaseNotes(version: string): ReleaseNote | undefined {
   const normalized = String(version || '').trim().replace(/^v/i, '');
   if (!normalized) return undefined;
   return RELEASE_NOTES.find((note) => note.version.replace(/^v/i, '') === normalized);
+}
+
+export function getRecentReleaseNotes(version: string, limit = 3): ReleaseNote[] {
+  const normalized = String(version || '').trim().replace(/^v/i, '');
+  const idx = normalized
+    ? RELEASE_NOTES.findIndex((note) => note.version.replace(/^v/i, '') === normalized)
+    : -1;
+  if (idx >= 0) {
+    return RELEASE_NOTES.slice(idx, idx + limit);
+  }
+  return RELEASE_NOTES.slice(0, limit);
 }

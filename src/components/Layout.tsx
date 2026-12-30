@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation } from "react-router-dom";
 import { ReleaseNotesModal } from './ReleaseNotesModal';
-import { getReleaseNotes, LAST_SEEN_VERSION_KEY } from '../data/releaseNotes';
+import { getRecentReleaseNotes, LAST_SEEN_VERSION_KEY } from '../data/releaseNotes';
 import { isLowStock, readLowStockThreshold, subscribeLowStockThreshold } from '../lib/stock';
 import { logout, getStoredUser, isSuperadminRole, isAdminRole } from '../lib/auth';
 import { useBusiness } from "../contexts/BusinessContext";
@@ -170,15 +170,15 @@ export function Layout() {
   const currentVersion =
     (getIpc()?.sendSync('get-app-version') as string) ||
     (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '');
-  const currentReleaseNote = getReleaseNotes(currentVersion);
+  const recentReleaseNotes = getRecentReleaseNotes(currentVersion, 3);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
 
   useEffect(() => {
-    if (!currentReleaseNote || !currentVersion) return;
+    if (recentReleaseNotes.length === 0 || !currentVersion) return;
     if (localStorage.getItem(LAST_SEEN_VERSION_KEY) !== currentVersion) {
       setShowReleaseNotes(true);
     }
-  }, [currentReleaseNote, currentVersion]);
+  }, [recentReleaseNotes.length, currentVersion]);
 
   const handleCloseReleaseNotes = () => {
     if (currentVersion) {
@@ -547,7 +547,7 @@ export function Layout() {
               <span className="text-xs text-slate-300 font-semibold tracking-wide">
                 LYNX BarOS by LYNX Consulting
               </span>
-              {currentReleaseNote ? (
+              {recentReleaseNotes.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setShowReleaseNotes(true)}
@@ -686,8 +686,12 @@ export function Layout() {
         <ChatWidget isOpenExternal={isChatOpen} onCloseExternal={() => setIsChatOpen(false)} />
         <MagneticDock />
       </main>
-      {showReleaseNotes && currentReleaseNote && (
-        <ReleaseNotesModal note={currentReleaseNote} onClose={handleCloseReleaseNotes} />
+      {showReleaseNotes && recentReleaseNotes.length > 0 && (
+        <ReleaseNotesModal
+          notes={recentReleaseNotes}
+          currentVersion={currentVersion}
+          onClose={handleCloseReleaseNotes}
+        />
       )}
     </div>
   );
