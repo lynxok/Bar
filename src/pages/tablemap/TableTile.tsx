@@ -18,6 +18,7 @@ interface TableTileProps {
   onMouseEnter: () => void;
   onMouseLeave: () => void;
   onClick: (e: React.MouseEvent) => void;
+  onContextMenu?: (e: React.MouseEvent, table: Table) => void;
   onRotateHandleMouseDown: (e: React.MouseEvent, table: Table) => void;
   onResizePointerDown: (e: React.PointerEvent, table: Table) => void;
   onResizePointerMove: (e: React.PointerEvent, table: Table) => void;
@@ -37,6 +38,7 @@ export function TableTile({
   onMouseEnter,
   onMouseLeave,
   onClick,
+  onContextMenu,
   onRotateHandleMouseDown,
   onResizePointerDown,
   onResizePointerMove,
@@ -102,6 +104,12 @@ export function TableTile({
 
   return (
     <div
+      onContextMenu={(e) => {
+        if (onContextMenu) {
+          e.preventDefault();
+          onContextMenu(e, table);
+        }
+      }}
       className={cn(
         "absolute select-none touch-none",
         isEditingLayout ? "cursor-move" : "cursor-pointer",

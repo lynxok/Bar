@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { summarizeShift, type CashMovement } from '../lib/payments';
 import { useStore } from '../contexts/StoreContext';
 import { db } from '../db/database';
-import { getStoredUser } from '../lib/auth';
+import { getStoredUser, verifyUserPassword } from '../lib/auth';
 import { voidOrder, updateOrderPayment } from '../services/sales';
 import { formatMoney } from '../lib/format';
 import { useToast } from '../components/ui/Toast';
@@ -53,7 +53,7 @@ export function CashClose() {
   const [voidReason, setVoidReason] = useState('');
 
   // State for Edit Payment modal
-  const [editTargetOrder, setEditTargetOrder] = useState<{ id: number; paymentMethod: string; tip: string } | null>(null);
+  const [editTargetOrder, setEditTargetOrder] = useState<{ id: number; paymentMethod: string; tip: string; password: string } | null>(null);
 
   const currentUser = getStoredUser();
   const canVoid = ['Superadmin', 'Admin', 'Encargado'].includes(currentUser?.role || '');
@@ -151,7 +151,16 @@ export function CashClose() {
 
   const handleConfirmEditPayment = async () => {
     if (!editTargetOrder) return;
+    if (!currentUser?.name) {
+      showToast("No se pudo identificar el usuario logueado.", "error");
+      return;
+    }
     try {
+      const auth = await verifyUserPassword(currentUser.name, editTargetOrder.password);
+      if (!auth.ok) {
+        showToast(auth.error || "Contraseña incorrecta.", "error");
+        return;
+      }
       await updateOrderPayment(
         editTargetOrder.id,
         {
@@ -463,6 +472,7 @@ export function CashClose() {
                           id: o.id!,
                           paymentMethod: o.paymentMethod || 'Efectivo',
                           tip: String(Number(o.tip) || 0),
+                          password: '',
                         })
                       }
                       className="text-xs"
@@ -519,6 +529,19 @@ export function CashClose() {
                     onChange={(e) => setEditTargetOrder({ ...editTargetOrder, tip: e.target.value })}
                     placeholder="0"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase mb-1">
+                    Contraseña de {currentUser?.name || 'usuario'}
+                  </label>
+                  <input
+                    type="password"
+                    value={editTargetOrder.password}
+                    onChange={(e) => setEditTargetOrder({ ...editTargetOrder, password: e.target.value })}
+                    placeholder="Ingresá tu contraseña para confirmar"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm"
+                    autoFocus
                   />
                 </div>
               </div>

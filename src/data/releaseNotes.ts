@@ -12,6 +12,27 @@ export const LAST_SEEN_VERSION_KEY = 'lynx_last_seen_version';
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.4.9',
+    date: '2026-12-30',
+    highlights: [
+      {
+        title: 'Historial de mesa con clic derecho',
+        description:
+          'En el Mapa de Salón, hacé clic derecho sobre cualquier mesa para ver ventas y comandas del turno abierto (o del día) con el detalle de ítems.',
+      },
+      {
+        title: 'Edición protegida con contraseña',
+        description:
+          'Al editar el método de pago, la propina o anular una venta cerrada (desde el historial de mesa o desde Cierre de Caja), se solicita confirmar la contraseña del usuario logueado.',
+      },
+      {
+        title: 'Menú contextual rápido en mesas',
+        description:
+          'Acceso directo con clic derecho al historial de la mesa, detalle del pedido y código QR.',
+      },
+    ],
+  },
+  {
     version: '1.4.8',
     date: '2026-12-30',
     highlights: [

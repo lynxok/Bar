@@ -171,6 +171,39 @@ export const isAdminRole = (role?: string) => ['admin', 'superadmin'].includes(S
 export const isSuperadminRole = (role?: string) => String(role || '').toLowerCase() === 'superadmin';
 
 /**
+ * Verifica credenciales del usuario indicado sin reemplazar la sesión activa.
+ */
+export async function verifyUserPassword(name: string, password: string): Promise<{ ok: boolean; error?: string }> {
+  if (!name.trim() || !password) {
+    return { ok: false, error: 'Ingresá tu contraseña.' };
+  }
+  const ipc = getIpc();
+  let result: AuthResult;
+  if (ipc) {
+    result = await ipc.invoke<AuthResult>('auth-login', { name: name.trim(), password });
+  } else {
+    try {
+      const res = await fetch(`${window.location.origin}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), password }),
+      });
+      if (res.status >= 500) {
+        return { ok: false, error: 'No se pudo conectar con la caja principal.' };
+      }
+      result = await res.json().catch(() => ({ ok: false, error: `Error ${res.status}` }));
+    } catch {
+      return { ok: false, error: 'No se pudo conectar con la caja principal.' };
+    }
+  }
+
+  if (!result.ok || !result.user) {
+    return { ok: false, error: result.error || 'Contraseña incorrecta.' };
+  }
+  return { ok: true };
+}
+
+/**
  * Verifica credenciales de Administrador o Superadmin sin reemplazar la sesión activa.
  */
 export async function verifyAdminPassword(name: string, password: string): Promise<{ ok: boolean; error?: string }> {

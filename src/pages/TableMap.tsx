@@ -8,6 +8,7 @@ import { TableTile } from './tablemap/TableTile';
 import { OrderPanel } from './tablemap/OrderPanel';
 import { FloorEditorToolbar } from './tablemap/FloorEditorToolbar';
 import { TableQrModal } from './tablemap/TableQrModal';
+import { TableHistoryModal } from './tablemap/TableHistoryModal';
 import { MugFillModal } from '../components/mugs/MugFillModal';
 import { 
   X, Plus, Minus, Save, Trash2, Layout, Users, RotateCw,
@@ -129,6 +130,8 @@ export function TableMap() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; table: Table } | null>(null);
+  const [historyTable, setHistoryTable] = useState<{ id: string; label: string } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('Efectivo');
   const [loyaltyId, setLoyaltyId] = useState('');
   const panStart = useRef({ mx: 0, my: 0, px: 0, py: 0 });
@@ -705,6 +708,11 @@ export function TableMap() {
         dragPos={dragPos}
         liveRotation={liveRotation}
         reservation={res ? { customerName: res.customerName, partySize: res.partySize, date: res.date } : null}
+        onContextMenu={(e, t) => {
+          if (!isEditingLayout) {
+            setContextMenu({ x: e.clientX, y: e.clientY, table: t });
+          }
+        }}
         onMouseDown={(e) => onMouseDown(e, table)}
         onMouseEnter={() => {
           if (!isEditingLayout && !draggingId && !isPanning) {
@@ -1441,6 +1449,71 @@ export function TableMap() {
 
       {qrModalTableId && (
         <TableQrModal tableId={qrModalTableId} onClose={() => setQrModalTableId(null)} />
+      )}
+
+      {contextMenu && (
+        <div
+          className="fixed inset-0 z-[80]"
+          onClick={() => setContextMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setContextMenu(null);
+          }}
+        >
+          <div
+            style={{ top: contextMenu.y, left: contextMenu.x }}
+            className="fixed min-w-[200px] bg-white dark:bg-[var(--bg-surface)] border border-slate-200 dark:border-white/10 rounded-xl shadow-2xl py-1.5 text-sm animate-in fade-in duration-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3 py-1.5 text-xs font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider border-b border-slate-100 dark:border-white/10">
+              {contextMenu.table.label || `Mesa ${contextMenu.table.id.replace('T-', '')}`}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const t = contextMenu.table;
+                setContextMenu(null);
+                setHistoryTable({
+                  id: t.id,
+                  label: t.label || `Mesa ${t.id.replace('T-', '')}`,
+                });
+              }}
+              className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-zinc-200 font-medium cursor-pointer"
+            >
+              Ver historial de la mesa
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const t = contextMenu.table;
+                setContextMenu(null);
+                setSelectedTableId(t.id);
+              }}
+              className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-zinc-200 font-medium cursor-pointer"
+            >
+              Abrir pedido / detalle
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const t = contextMenu.table;
+                setContextMenu(null);
+                setQrModalTableId(t.id);
+              }}
+              className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-zinc-200 font-medium cursor-pointer"
+            >
+              Código QR de la mesa
+            </button>
+          </div>
+        </div>
+      )}
+
+      {historyTable && (
+        <TableHistoryModal
+          tableId={historyTable.id}
+          tableLabel={historyTable.label}
+          onClose={() => setHistoryTable(null)}
+        />
       )}
       {isMobileOrdersOpen && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
