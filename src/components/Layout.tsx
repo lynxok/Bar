@@ -1,4 +1,6 @@
 import { Outlet, Link, useLocation } from "react-router-dom";
+import { ReleaseNotesModal } from './ReleaseNotesModal';
+import { getReleaseNotes, LAST_SEEN_VERSION_KEY } from '../data/releaseNotes';
 import { isLowStock, readLowStockThreshold, subscribeLowStockThreshold } from '../lib/stock';
 import { logout, getStoredUser, isSuperadminRole, isAdminRole } from '../lib/auth';
 import { useBusiness } from "../contexts/BusinessContext";
@@ -165,6 +167,25 @@ export function Layout() {
   }, [lowStockCount]);
 
   const [readyUpdateVersion, setReadyUpdateVersion] = useState<string | null>(null);
+  const currentVersion =
+    (getIpc()?.sendSync('get-app-version') as string) ||
+    (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '');
+  const currentReleaseNote = getReleaseNotes(currentVersion);
+  const [showReleaseNotes, setShowReleaseNotes] = useState(false);
+
+  useEffect(() => {
+    if (!currentReleaseNote || !currentVersion) return;
+    if (localStorage.getItem(LAST_SEEN_VERSION_KEY) !== currentVersion) {
+      setShowReleaseNotes(true);
+    }
+  }, [currentReleaseNote, currentVersion]);
+
+  const handleCloseReleaseNotes = () => {
+    if (currentVersion) {
+      localStorage.setItem(LAST_SEEN_VERSION_KEY, currentVersion);
+    }
+    setShowReleaseNotes(false);
+  };
 
   useEffect(() => {
     const ipc = getIpc();
@@ -526,9 +547,20 @@ export function Layout() {
               <span className="text-xs text-slate-300 font-semibold tracking-wide">
                 LYNX BarOS by LYNX Consulting
               </span>
-              <span className="text-xs text-emerald-400/70 font-semibold">
-                v{getIpc()?.sendSync('get-app-version') || '1.3.0'} (Local-First)
-              </span>
+              {currentReleaseNote ? (
+                <button
+                  type="button"
+                  onClick={() => setShowReleaseNotes(true)}
+                  title="Ver novedades de esta versión"
+                  className="text-xs text-emerald-400/70 hover:text-emerald-300 font-semibold underline decoration-dotted underline-offset-2 cursor-pointer"
+                >
+                  v{currentVersion} (Local-First)
+                </button>
+              ) : (
+                <span className="text-xs text-emerald-400/70 font-semibold">
+                  v{currentVersion || '1.4.7'} (Local-First)
+                </span>
+              )}
             </div>
           )}
 
@@ -654,6 +686,9 @@ export function Layout() {
         <ChatWidget isOpenExternal={isChatOpen} onCloseExternal={() => setIsChatOpen(false)} />
         <MagneticDock />
       </main>
+      {showReleaseNotes && currentReleaseNote && (
+        <ReleaseNotesModal note={currentReleaseNote} onClose={handleCloseReleaseNotes} />
+      )}
     </div>
   );
 }
